@@ -46,7 +46,8 @@ with sync_playwright() as api:
             page.add_init_script(bridges)
             page.route('**/*',lambda route:route.fulfill(content_type='text/html; charset=utf-8',body=body)
                        if route.request.url=='https://app.invalid/' else route.abort())
-            page.clock.set_fixed_time(fixed)
+            # Pin only the course date. Keep the native rAF clock and performance timers.
+            page.add_init_script(f"Date.now=()=>{int(fixed.timestamp()*1000)}")
             page.goto('https://app.invalid/')
             page.evaluate('(s)=>window.showData(s)',json.dumps(snapshot,ensure_ascii=False))
             page.locator('.hero-record').wait_for()

@@ -23,7 +23,12 @@ def main():
     options=parser.parse_args()
     if options.local_candidate and (options.for_update or options.diary_preview):
         parser.error("本地候选须单独构建。")
-    with tempfile.TemporaryDirectory(prefix="build-windows-", dir=ROOT) as directory:
+    dest = ROOT/"发布包/待发布" if options.for_update else ROOT
+    if options.diary_preview:dest=ROOT/"发布包/日报与日记验收"
+    if options.local_candidate:dest=ROOT/"发布包/本地候选"
+    if options.output_dir:dest=options.output_dir
+    dest.mkdir(parents=True,exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="build-windows-", dir=dest.resolve()) as directory:
         staging = Path(directory)
         output = staging / "dist"
         window = build_window(staging/"native-window")
@@ -35,11 +40,6 @@ def main():
             "--specpath", str(staging), "--workpath", str(staging / "work"),
             "--distpath", str(output), str(ROOT / ("local_candidate.py" if options.local_candidate else "app.py")),
         ], cwd=ROOT, check=True)
-        dest = ROOT/"发布包/待发布" if options.for_update else ROOT
-        if options.diary_preview:dest=ROOT/"发布包/日报与日记验收"
-        if options.local_candidate:dest=ROOT/"发布包/本地候选"
-        if options.output_dir:dest=options.output_dir
-        dest.mkdir(parents=True,exist_ok=True)
         filename=NAME+"-本地候选.exe" if options.local_candidate else NAME+".exe"
         target = dest / ("知行工作站-日记验收.exe" if options.diary_preview else filename)
         (output / (NAME + ".exe")).replace(target)

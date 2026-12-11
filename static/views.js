@@ -627,8 +627,11 @@
     if(name==="exams"){window.Work.modal("本周网课考试",`<div class="v-list">${unknownRows(unstated(s,lessonWeek(s,s.today)).filter(e=>e.kind.includes("考试")))}</div>`);return;}
     if(name==="currentWeek"){ui.week=monday(s.today);ui.calendarMode="week";window.Work.go("calendar");return;}
     if(name==="bellTimes"){
-      const rows=s.periodTimes.map(([start,end],i)=>`<tr><th scope="row">第 ${i+1} 节</th><td>${esc(start)}</td><td>${esc(end)}</td></tr>`).join("");
-      window.Work.modal("节次作息",`<div class="v-dialog-view"><table class="bell-times"><thead><tr><th>节次</th><th>上课</th><th>下课</th></tr></thead><tbody>${rows}</tbody></table><div class="v-sources">${src("bells",s.sources.bells.label)}</div></div>`);
+      const rows=(s.periodTimes||[]).map(([start,end],i)=>`<tr><th scope="row">第 ${i+1} 节</th><td>${esc(start)}</td><td>${esc(end)}</td></tr>`).join("");
+      const source=s.sources?.bells;
+      const reference=source?`<div class="v-sources">${src("bells",source.label)}</div>`:"";
+      const schedule=rows?`<table class="bell-times"><thead><tr><th>节次</th><th>上课</th><th>下课</th></tr></thead><tbody>${rows}</tbody></table>`:"<p>暂无已登记的节次作息。</p>";
+      window.Work.modal("节次作息",`<div class="v-dialog-view">${schedule}${reference}</div>`);
       return;
     }
     if(name==="week"){ui.week=id;window.Work.render();return;}

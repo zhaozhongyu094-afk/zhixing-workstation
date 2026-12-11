@@ -67,7 +67,18 @@ test("desktop daily learning cards and note navigation in an isolated browser", 
     const page = await browser.newPage();
     page.setDefaultTimeout(5000);
     page.on("pageerror",error=>errors.push(error.message));
+    const cdp=await browser.newCDPSession(page);
+    const materialMedia=(transparency="no-preference", motion="no-preference", colors="none")=>
+      cdp.send("Emulation.setEmulatedMedia",{features:[
+        {name:"prefers-reduced-transparency",value:transparency},
+        {name:"prefers-reduced-motion",value:motion},
+        {name:"prefers-contrast",value:"no-preference"},
+        {name:"forced-colors",value:colors}
+      ]});
+    await materialMedia("reduce");
     await page.goto(origin);
+    await page.waitForFunction(()=>document.documentElement.dataset.glass==="static");
+    await materialMedia();
     const appearance=page.locator("#glassPreference");
     const rail=page.locator("#nav .glass-face");
     await page.waitForSelector("#nav .glass-face.refracts",{state:"attached"});
@@ -80,13 +91,13 @@ test("desktop daily learning cards and note navigation in an isolated browser", 
     assert.equal(await appearance.inputValue(),"static");
     assert.equal(await rail.evaluate(el=>getComputedStyle(el).backdropFilter),"none");
     await appearance.selectOption("full");
-    await page.emulateMedia({reducedMotion:"reduce"});
+    await materialMedia("no-preference","reduce");
     await page.waitForFunction(()=>document.documentElement.dataset.glassMotion==="off");
-    await page.emulateMedia({forcedColors:"active"});
+    await materialMedia("no-preference","reduce","active");
     await page.waitForFunction(()=>document.documentElement.dataset.glass==="static");
     assert.equal(await appearance.inputValue(),"full");
     assert.match(await page.locator("#glassStatus").innerText(),/静态/);
-    await page.emulateMedia({forcedColors:"none",reducedMotion:"no-preference"});
+    await materialMedia();
     await page.waitForSelector("#nav .glass-face.refracts",{state:"attached"});
     assert.equal(await page.locator("#station-glass-rim").count(),1);
     await page.evaluate(()=>window.scrollTo(0,0));
@@ -223,6 +234,12 @@ test("desktop daily learning cards and note navigation in an isolated browser", 
     assert.ok((await page.locator("#dialogBody p").innerText()).includes("b.csv"));
     await page.keyboard.press("Escape");
     assert.equal(await page.locator("#dialog[open]").count(),0);
+    const bells=page.locator('[data-view-action="bellTimes"]');
+    await bells.click();
+    await page.getByText("暂无已登记的节次作息。").waitFor();
+    assert.equal(await page.locator("#dialog [data-act=source]").count(),0);
+    await page.keyboard.press("Escape");
+    assert.equal(await bells.evaluate(button=>button===document.activeElement),true);
     assert.deepEqual(errors,[]);
   } finally {
     await browser.close();

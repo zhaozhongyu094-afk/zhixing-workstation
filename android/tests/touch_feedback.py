@@ -35,6 +35,12 @@ with sync_playwright() as api:
  browser=api.chromium.launch(executable_path=str(args.browser),headless=True,args=['--no-proxy-server'])
  def mobile():
     return browser.new_context(viewport={'width':390,'height':800},device_scale_factor=2,is_mobile=True,has_touch=True)
+ def material_media(cdp, motion='no-preference', transparency='no-preference'):
+    cdp.send('Emulation.setEmulatedMedia',{'features':[
+        {'name':'prefers-reduced-transparency','value':transparency},
+        {'name':'prefers-reduced-motion','value':motion},
+        {'name':'prefers-contrast','value':'no-preference'},
+        {'name':'forced-colors','value':'none'}]})
  if args.compare_scroll:
     # rAF intervals in a simulated viewport are a comparison aid, not phone GPU telemetry.
     with zipfile.ZipFile(args.compare_scroll) as archive:
@@ -43,6 +49,7 @@ with sync_playwright() as api:
         for label,body in [('base',baseline),('candidate',html)]:
             context=mobile()
             page=context.new_page()
+            material_media(context.new_cdp_session(page))
             page.add_init_script(bridges)
             page.route('**/*',lambda route:route.fulfill(content_type='text/html; charset=utf-8',body=body)
                        if route.request.url=='https://app.invalid/' else route.abort())
@@ -73,6 +80,7 @@ with sync_playwright() as api:
                     samples:gaps.length,p95_ms:+gaps[Math.ceil(gaps.length*.95)-1].toFixed(2),
                     over_25ms:gaps.filter(x=>x>25).length};
             }""")
+            if label=="candidate":assert timing["mode"]=="full",timing
             print(run+1,label,timing,flush=True)
             context.close()
     browser.close()
@@ -85,6 +93,10 @@ with sync_playwright() as api:
  page.clock.set_fixed_time(fixed)
  page.goto('https://app.invalid/');page.evaluate('(s)=>window.showData(s)',json.dumps(snapshot,ensure_ascii=False))
  cdp=context.new_cdp_session(page)
+ material_media(cdp,transparency="reduce")
+ page.wait_for_selector('html[data-glass="static"]',state="attached")
+ material_media(cdp)
+ page.wait_for_selector('html[data-glass="full"]',state="attached")
  def until(script):
     for _ in range(70):
         if page.evaluate(script):return
@@ -157,12 +169,11 @@ with sync_playwright() as api:
     args.optics_dir.mkdir(parents=True,exist_ok=True)
     for name,raw in [('徽标折射开启.png',lens_png),('徽标折射关闭.png',flat_png)]:
         (args.optics_dir/name).write_bytes(raw)
- page.emulate_media(reduced_motion='reduce')
+ material_media(cdp,motion='reduce')
  assert track.evaluate("e=>getComputedStyle(e).animationName==='none'")
- page.emulate_media(reduced_motion='no-preference')
+ material_media(cdp)
  page.evaluate("stationChrome.nativeState('已同步','',false,false)")
  # A sharp, synthetic underlay makes distortion of the actual content measurable.
- cdp.send('Emulation.setEmulatedMedia',{'features':[{'name':'prefers-reduced-transparency','value':'no-preference'}]})
  dock=page.locator('nav')
  until("document.querySelector('nav').classList.contains('optical-dock')")
  page.evaluate("""()=>{const stripes=document.createElement('div');stripes.id='qa-optical-underlay';
@@ -180,7 +191,6 @@ with sync_playwright() as api:
  print('Dock optical A/B, peak RGB difference:',peak,flush=True)
  dock.evaluate("e=>e.classList.add('optical-dock')")
  page.evaluate("document.getElementById('qa-optical-underlay').remove()")
- cdp.send('Emulation.setEmulatedMedia',{'features':[]})
  # The button itself must own both the painted card and the entire click target.
  assert page.locator('button.feature.hero-record').count()==1
  assert page.locator('nav .glass-face,nav .glass-cursor,[data-glass-nav]').count()==0
@@ -349,13 +359,13 @@ with sync_playwright() as api:
  }""")
  page.wait_for_timeout(270);assert page.locator('dialog').is_visible()
  dismiss()
- page.emulate_media(reduced_motion='reduce')
+ material_media(cdp,motion='reduce')
  assert page.evaluate("""()=>{
     document.querySelector('.tt-card').click();
     const quiet=!document.querySelector('.sheet-panel').getAnimations().some(a=>a.playState==='running');
     window.closeStationSheet();return quiet&&!document.querySelector('dialog').open;
  }""")
- page.emulate_media(reduced_motion='no-preference')
+ material_media(cdp)
  # Inspect the packaged UI at its virtual physical resolution, with just fixture data.
  tab('今日');showbar();page.wait_for_timeout(250)
  if args.preview:

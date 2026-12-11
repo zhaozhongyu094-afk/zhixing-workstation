@@ -44,6 +44,9 @@
     }).catch(()=>{if(current===frame)setTheme(dark);});
     frame.transition.finished.finally(()=>{if(current===frame)current=null;});
   }
+  el('theme').addEventListener('mousedown',e=>{
+    if(document.activeElement.matches('input,textarea,[contenteditable=true]')||!window.getSelection().isCollapsed)e.preventDefault();
+  });
   el('theme').onclick=toggle;
   window.addEventListener('stationglasschange',stop);
   window.addEventListener('storage',e=>{
@@ -55,6 +58,10 @@
   el('devices').innerHTML=w.icon('devices')+'<span>设备与同步</span>';
   el('dialogBack').innerHTML=w.icon('back');
   el('globalSearch').insertAdjacentHTML('afterbegin',w.icon('search'));
+  const dialogSearch=document.createElement('button');
+  dialogSearch.id='dialogSearch';dialogSearch.className='tool';dialogSearch.type='button';
+  dialogSearch.setAttribute('aria-label','全局搜索');dialogSearch.title='全局搜索 (Ctrl+K)';
+  dialogSearch.innerHTML=w.icon('search');el('dialogBack').after(dialogSearch);
   el('quick').insertAdjacentHTML('afterbegin',w.icon('plus'));
   el('quick').hidden=el('devices').hidden=preview;
   async function quick(){
@@ -75,9 +82,9 @@
   ];
   function search(){
     if(!w.state()){w.toast('正在读取本机资料，请稍后重试。');return;}
-    if(el('dialog').open){if(el('commandField'))el('commandField').focus();return;}
+    if(el('commandField')){el('commandField').focus();return;}
     w.modal('全局搜索','<input type="search" id="commandField" maxlength="500" autocomplete="off" aria-label="搜索本机资料" aria-controls="commandList" aria-autocomplete="list" role="combobox" aria-expanded="true" placeholder="搜索课程、资料或事项">'+
-      '<p id="commandInfo" role="status"></p><div id="commandList" role="listbox" aria-label="匹配结果"></div>');
+      '<p id="commandInfo" role="status"></p><div id="commandList" role="listbox" aria-label="匹配结果"></div>',{push:true});
     const field=el('commandField'),list=el('commandList'),info=el('commandInfo');
     let items=[],index=0,term='',serial=0,timer,composing=false,chosen='',lookup=null,more=new Set(),locked=false;
     function candidates(paths=null,notes=[]){
@@ -99,7 +106,7 @@
           if(score<5)out.push({type,group,glyph,title,sub,id,row,score});
         }
       }
-      for(const row of notes){
+      for(const row of notes||[]){
         if(!row.id?.startsWith('note:')||!row.text)continue;
         let value;try{value=JSON.parse(row.text);}catch{continue;}
         if(!value?.title||!lower(value.title).includes(term))continue;
@@ -127,7 +134,7 @@
       let html='';
       function result(item){
         const i=items.push(item)-1;
-        return '<button type="button" role="option" tabindex="-1" id="cmd-'+i+'" data-cmd="'+i+'" aria-selected="false">'+w.icon(item.glyph)+
+        return '<button type="button" role="option" tabindex="-1" id="cmd-'+i+'" data-cmd="'+i+'" data-result-key="'+w.esc(ident(item))+'" aria-selected="false">'+w.icon(item.glyph)+
           '<span>'+w.esc(item.title)+(item.sub?'<small>'+w.esc(item.sub)+'</small>':'')+'</span></button>';
       }
       for(const [group,all] of groups){
@@ -141,14 +148,17 @@
       if(lookup?.error)html+=result({type:'retry',title:'重新查找未载入的资料',glyph:'refresh'});
       list.innerHTML=html;
       info.textContent=lookup?.error?'部分本机资料暂不可用。':!term?'':!lookup?.complete?'正在检索本机内容…':!groups.size?'未找到匹配内容。':'';
-      select(Math.max(0,items.findIndex(x=>chosen&&ident(x)===chosen)),false);
+      const same=items.findIndex(x=>chosen&&ident(x)===chosen);
+      if(chosen&&same<0&&items.length&&lookup?.complete)info.textContent='原条目已变化，请重新选择。';
+      select(same>=0?same:Math.min(index,Math.max(0,items.length-1)),false);
+      if(items[index] && (!chosen||same>=0||lookup?.complete))chosen=ident(items[index]);
       list.scrollTop=top;
     }
     function load(retry=false){
       if(locked){w.modalRequest();locked=false;}
       clearTimeout(timer);const request=++serial;
       const query=field.value.trim();term=lower(query);
-      if(!retry){chosen='';list.scrollTop=0;more.clear();lookup=null;}
+      if(!retry){chosen='';index=0;list.scrollTop=0;more.clear();lookup=null;}
       paint();
       if(!term)return;
       timer=setTimeout(async()=>{
@@ -190,10 +200,17 @@
       }catch(err){if(field.isConnected)info.textContent=err.message;}
       finally{if(serial===runSerial)locked=false;}
     }
+    function refreshResults(){
+      // Notes can be removed from the separate workspace between snapshots.
+      if(!preview&&lookup?.notes?.length)lookup={...lookup,notes:null,complete:false};
+      if(!term||composing||locked){paint();return;}
+      if(!lookup?.complete)load(true);else paint();
+    }
     field.addEventListener('resume',()=>{
-      if(!lookup?.complete&&term)load(true);
+      refreshResults();
       if(field.isConnected)field.focus({preventScroll:true});
     });
+    field.addEventListener('catalogchange',refreshResults);
     field.addEventListener('compositionstart',()=>{composing=true;clearTimeout(timer);serial++;});
     field.addEventListener('compositionend',()=>{composing=false;load();});
     field.addEventListener('input',e=>{if(!composing&&!e.isComposing)load();});
@@ -212,7 +229,7 @@
     });
     field.focus();load();
   }
-  el('globalSearch').onclick=search;
+  dialogSearch.onclick=el('globalSearch').onclick=search;
   document.addEventListener('keydown',e=>{
     if(e.isComposing||e.keyCode===229||e.altKey||e.shiftKey||!(e.ctrlKey||e.metaKey)||e.key.toLowerCase()!=='k')return;
     e.preventDefault();search();

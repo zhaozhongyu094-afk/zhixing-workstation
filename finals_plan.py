@@ -11,6 +11,7 @@ import tempfile
 from urllib.parse import urlsplit
 from datetime import datetime
 
+from workstation_paths import WIKI
 from wiki_daily import TZ, day, unique
 
 LIMIT = 256 * 1024
@@ -167,7 +168,7 @@ def set_reviewed(cache, term, ident, checked):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--wiki",type=Path,default=Path("F:/my-wiki"))
+    parser.add_argument("--wiki",type=Path,default=WIKI)
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--base",action="store_true")
     mode.add_argument("--check",nargs="?",const="",metavar="FILE")

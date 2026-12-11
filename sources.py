@@ -14,27 +14,20 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import quote
 
+from workstation_paths import LOCAL_PATHS, ROOT, WIKI
+
 ASSETS = Path(__file__).resolve().parent / "static"
-ROOT = Path(__file__).resolve().parent
-if getattr(sys, "frozen", False):
-    install_dir = Path(sys.executable).resolve().parent
-    ROOT = install_dir if (install_dir / "reviewed.json").is_file() else Path("F:/00_我的工作台/学习工作站")
-WIKI = Path("F:/my-wiki")
 REVIEW = json.loads((ROOT / "reviewed.json").read_text(encoding="utf8"))
 FIRST = date.fromisoformat(REVIEW["semesterStart"])
 TZ = timezone(timedelta(hours=8))
+# Retain configured IDs so existing bindings and note links still resolve.
 PROJECTS = {
-    "sea": ("水声信号提取", "水声工程", "Underwater_Acoustics", "水声工程 —", "水声工程-摘要", "Bioacoustic_Signal_Extraction/Study/README.md"),
-    "ris": ("RIS 通信算法", "通信算法", "RIS-Factorized-Ladmm", "大创-通信算法优化 —", "RIS因子化LADMM-摘要", "RESEARCH_CHECKPOINT.md"),
-    "inc": ("智能恒温箱", "嵌入式系统", "Smart_Incubator", "小智AI嵌入式 —", "Smart_Incubator-摘要", "README.md"),
-    "wiki": ("个人知识库", "知识管理", "my-wiki", "", "", "wiki/index.md"),
-    "loop": ("LoopLab", "嵌入式工具", "LoopLab", "LoopLab 嵌入式实验工作台", "LoopLab-摘要", "README.md"),
-    "eta": ("电子科技协会", "培训与赛事", "Electronic_Technology_Association", "电子科技协会", "电子科技协会科技部-摘要", ""),
-    "gray": ("灰度传感器", "嵌入式系统", "Gray_Sensor", "灰度传感器", "", ""),
-    "drv": ("DRV8701 双路电驱板", "电机驱动", "DRV8701", "DRV8701", "DRV8701-摘要", ""),
-    "digital": ("数电实验", "课程实验", "Digital_Electronics_Lab", "", "digital-electronics-stage-quiz-summary", ""),
+    key: (project["name"], project.get("field", ""), ROOT / project["directory"],
+          project.get("match", ""), project.get("note", ""), project.get("entry", ""))
+    for key, project in LOCAL_PATHS.get("projects", {}).items()
 }
-TRACE = Path("F:/Underwater_Acoustics/Bioacoustic_Signal_Extraction/Study/Foundations/Whistle_Example/four_methods.csv")
+PROJECTS.setdefault("wiki", ("个人知识库", "知识管理", WIKI, "", "", "wiki/index.md"))
+TRACE = ROOT / LOCAL_PATHS.get("traceFile", "example-sources/trace.csv")
 RECORDS = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "StudyWorkbench"
 RECORDS.mkdir(parents=True, exist_ok=True)
 DIARY_PREVIEW = os.environ.get("ZHIXING_DIARY_PREVIEW")=="1" or Path(sys.executable).stem=="知行工作站-日记验收"
@@ -50,7 +43,7 @@ def now():
 
 
 def project_dir(key):
-    return Path("F:/") / PROJECTS[key][2]
+    return PROJECTS[key][2]
 
 
 def read_text(path):

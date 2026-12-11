@@ -40,6 +40,42 @@ class WorkspaceTests(unittest.TestCase):
                 self.assertEqual(db.execute("SELECT count(*) FROM reviewed_subjects").fetchone()[0],0)
             self.assertEqual(store.show()["entries"][0]["text"],"false")
 
+    def test_review_http_retry_and_stale_actions(self):
+        import app
+        from email.message import Message
+        from types import SimpleNamespace
+        with tempfile.TemporaryDirectory() as tmp:
+            store=Workspace(Path(tmp)/"study.db")
+            term,subject="2026-2027-1","alpha"
+            with closing(store.database()) as db,db:
+                packet={"term":term,"subjects":[{"id":subject,"status":"active"}]}
+                db.execute("INSERT INTO finals_cache VALUES(1,?)",(json.dumps(packet),))
+            def submit(**change):
+                data=dict(term=term,id=subject,baseRev=0,reviewed=True,opId=op)
+                raw=json.dumps(dict(data,**change)).encode()
+                host=f"127.0.0.1:{app.PORT}"
+                headers=Message()
+                for k,v in {"Host":host,"Origin":"http://"+host,"Content-Type":"application/json","Content-Length":str(len(raw))}.items():
+                    headers[k]=v
+                request=SimpleNamespace(path="/api/finals/review",headers=headers,rfile=io.BytesIO(raw),reply=lambda code,body:(code,body))
+                return app.Handler.dispatch(request,True)
+            op=str(uuid.uuid4())
+            with patch.object(app,"WORKSPACE",store),patch.object(app.mobile_sync,"wake_publisher"):
+                self.assertEqual(submit()[0],200)
+                self.assertEqual(submit()[0],200)
+                self.assertEqual(store.show()["entries"][0]["rev"],1)
+                self.assertEqual(submit(reviewed=False)[0],409)
+                self.assertEqual(submit(id="another")[0],409)
+                for values in ({"reviewed":1},{"reviewed":"true"},{"baseRev":False},{"baseRev":1.0}):
+                    self.assertEqual(submit(opId=str(uuid.uuid4()),**values)[0],400)
+                self.assertEqual(store.show()["entries"],[dict(id="review:"+term+"/"+subject,rev=1,text="true")])
+                conflict=submit(reviewed=False,opId=str(uuid.uuid4()))
+                self.assertEqual(conflict[0],409)
+                self.assertEqual(conflict[1]["current"]["text"],"true")
+                self.assertEqual(submit(baseRev=1,reviewed=False,opId=str(uuid.uuid4()))[0],200)
+                self.assertEqual(submit()[0],200)
+                self.assertEqual(store.show()["entries"][0]["text"],"false")
+
     def test_authorized_metadata_only(self):
         state=synthetic_state()
         state.update(studyActivities=[dict(id="club:test",category="内部计划",title="draft",next="step",owner="SECRET")],

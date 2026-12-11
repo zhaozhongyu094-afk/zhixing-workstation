@@ -33,7 +33,7 @@ class MobileActivityTests(unittest.TestCase):
                     state[key] = []
                 update_shared_activities(state["activities"],items,{deadline["id"]:{"time":"18:00"}})
                 with db:reconcile(db,state,"2026-11-30T23:00:00+08:00")
-                return cloud_snapshot(phone_data(state))
+                return cloud_snapshot(phone_data(state, grants={}), grants={})
             prev=capture([])
             fresh=capture(reviews)
             rows={r["id"]:r for r in fresh["activities"]}

@@ -139,6 +139,12 @@ def main():
         parser.error("合成 Wiki 目录必须存在且与 --serve 一起使用。")
     if not options.serve and not getattr(sys,"frozen",False):
         parser.error("源代码验收请使用 --serve，双击候选 EXE 可打开原生窗口。")
+    # The preview isolates databases and WebView state but uses the installed data locations.
+    if options.wiki:
+        os.environ.pop("ZHIXING_PATHS_FILE", None)
+    else:
+        data_dir = Path(os.environ.get("LOCALAPPDATA", Path.home()))
+        os.environ.setdefault("ZHIXING_PATHS_FILE", str(data_dir / "StudyWorkbench" / "workstation-paths.json"))
     with profile():
         serve(options)
 

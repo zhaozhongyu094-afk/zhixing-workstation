@@ -3,6 +3,8 @@ package local.zhixing.station;
 import org.json.*;
 import java.util.*;
 import java.time.*;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.regex.Pattern;
 
 /** One atomic encrypted document contains the acknowledged copies and ordered local operations. */
@@ -83,14 +85,27 @@ final class DiaryBook {
             while(fields.hasNext()){String f=fields.next();if(!op.get(f).equals(original.opt(f)))throw new IllegalArgumentException();}
             return new JSONObject().put("status","pending");
         }
+        JSONObject receipts=db.optJSONObject(workspace?"workspaceLastAck":"diaryLastAck");
+        JSONArray prior=receipts==null?null:receipts.optJSONArray(receiptKey(op));
+        if(prior!=null && prior.getString(0).equals(op.getString("opId"))){
+            if(!prior.getString(1).equals(payloadDigest(op)))throw new IllegalArgumentException();
+            return new JSONObject().put("status","duplicate");
+        }
         int rev=row==null?0:row.getInt("rev");
         if(row!=null&&row.has("problem"))throw new IllegalStateException("请先处理冲突");
         JSONObject record=new JSONObject().put("op",op);
         if(rev!=op.getInt("baseRev")){
             if(row!=null&&row.has("syncState"))throw new IllegalStateException("本机内容已变化，请重新核对");
-            record.put("state","conflict").put("problem",new JSONObject().put("currentRev",rev).put("current",row==null?JSONObject.NULL:row));
+            record.put("state","conflict").put("problem",new JSONObject().put("observedAt",System.currentTimeMillis()).put("currentRev",rev).put("current",row==null?JSONObject.NULL:row));
         }
         db.getJSONArray("queue").put(record);save(db);return new JSONObject().put("status","pending");
+    }
+    // Preserve the existing workspace key. Diary IDs are scoped to a day and a row type.
+    private String receiptKey(JSONObject op)throws JSONException{return workspace?op.getString("itemId"):key(op);}
+    private static String payloadDigest(JSONObject op)throws Exception{
+        String payload=new JSONArray().put(op.getInt("baseRev")).put(op.get(op.has("done")?"done":"text")).toString();
+        return Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-256")
+            .digest(payload.getBytes(StandardCharsets.UTF_8)));
     }
     synchronized JSONArray heads()throws Exception{
         JSONArray q=load().getJSONArray("queue"),result=new JSONArray();Set<String> seen=new HashSet<>();
@@ -119,8 +134,12 @@ final class DiaryBook {
         }
         if(status.equals("applied")||status.equals("duplicate")){
             if(value==null||ack.getInt("rev")!=op.getInt("baseRev")+1||value.getInt("rev")<ack.getInt("rev"))throw new IllegalArgumentException();
+            String section=workspace?"workspaceLastAck":"diaryLastAck";
+            JSONObject receipts=db.optJSONObject(section);
+            if(receipts==null){receipts=new JSONObject();db.put(section,receipts);}
+            receipts.put(receiptKey(op),new JSONArray().put(id).put(payloadDigest(op)));
             q.remove(i);
-        }else if(status.equals("conflict")||status.equals("rejected"))r.put("problem",ack).put("state",status);
+        }else if(status.equals("conflict")||status.equals("rejected"))r.put("problem",new JSONObject(ack.toString()).put("observedAt",System.currentTimeMillis())).put("state",status);
         else throw new IllegalArgumentException();
         save(db);
     }

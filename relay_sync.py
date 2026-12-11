@@ -362,8 +362,12 @@ def publish_software(channel=None):
                     device_admin.decode(envelope["ciphertext"]),AAD)
     compatibility=json.loads(raw)
     compatibility["softwareUpdate"]=capsule
-    upload(cfg,"release",dump(capsule))
-    upload(cfg,"upgrade",encrypt(dump(compatibility),cfg["key"]))
+    bodies=(("release",dump(capsule)),("upgrade",encrypt(dump(compatibility),cfg["key"])))
+    for operation,body in bodies:
+        if len(body)>LIMIT:
+            raise ValueError(f"{operation} 请求体 {len(body)} 字节，超过 {LIMIT} 字节上限")
+    for operation,body in bodies:
+        upload(cfg,operation,body)
     device_admin.post(cfg,{"action":"cutover"})
 
 if __name__=="__main__":

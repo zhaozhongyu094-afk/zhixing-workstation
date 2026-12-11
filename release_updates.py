@@ -14,8 +14,8 @@ from pathlib import Path
 
 from sources import ROOT, RECORDS
 
-BUILD = 32
-VERSION = "2.4.0-beta.2"
+BUILD = 33
+VERSION = "2.4.0-beta.3"
 CHANNEL = ROOT / "发布包" / "软件更新"
 MOBILE_CHANNEL = ROOT / "发布包" / "安卓软件更新"
 PIN = "eeb70017412c96f57113f62f54878af3be68add79c4de7b48377b99c43214a03"

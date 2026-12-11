@@ -29,7 +29,7 @@ public class MainActivity extends Activity {
     private WikiImages wikiImages;
     private StatusLine fallbackStatus;
     private String statusMessage="",lastChrome="";
-    private boolean imeVisible,updateReady;
+    private boolean imeVisible,updateReady,backPending;
     private LinearLayout root,fallback;
     private JSONObject snapshot;
     private boolean ready,active;
@@ -266,23 +266,29 @@ public class MainActivity extends Activity {
             .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,getPackageName()));
     }
     private void handleBack(){
-        if(ready && web!=null){web.evaluateJavascript("Boolean((window.stationChrome && window.stationChrome.closeMenu()) || (window.closeStationSheet && window.closeStationSheet()) || (window.stationWikiBack && window.stationWikiBack()))",result->{
-            if(!"true".equals(result) && !isDestroyed())finishAfterTransition();
-        });}else finishAfterTransition();
-    }
-    // Only the packaged, network-blocked dashboard can access this device-local notebook.
-    private final class Notebook {
-        private final SharedPreferences notes=getSharedPreferences("notebook",MODE_PRIVATE);
-        @android.webkit.JavascriptInterface public String read(){
-            return notes.getString("tools","");
+        if(imeVisible){
+            android.view.WindowInsetsController insets=getWindow().getInsetsController();
+            if(insets!=null)insets.hide(android.view.WindowInsets.Type.ime());
+            return;
         }
-        @android.webkit.JavascriptInterface public boolean save(String json){
-            if(json==null || json.length()>128*1024)return false;
-            try{
-                new JSONObject(json).getJSONArray("items");
-                return notes.edit().putString("tools",json).commit();
-            }catch(org.json.JSONException e){return false;}
-        }
+        if(backPending || isFinishing() || isDestroyed())return;
+        if(!ready || web==null){finishAfterTransition();return;}
+        backPending=true;
+        web.evaluateJavascript("(window.stationChrome?.closeMenu() || window.closeStationSheet?.() || window.stationWikiBack?.())"
+            +" ? 'layer' : ((window.stationHasDrafts?.() || window.stationDiary?.hasDrafts?.()) ? 'draft' : 'exit')",result->{
+            if(isFinishing() || isDestroyed())return;
+            if("\"draft\"".equals(result)){
+                AlertDialog dialog=new AlertDialog.Builder(this).setTitle("还有未保存的草稿")
+                    .setMessage("继续编辑可保留草稿。放弃并退出将丢失本次未保存的文字。")
+                    .setNegativeButton("继续编辑",null)
+                    .setPositiveButton("放弃并退出",(d,which)->finishAfterTransition()).create();
+                dialog.setOnDismissListener(d->backPending=false);
+                dialog.show();
+            }else{
+                backPending=false;
+                if("\"exit\"".equals(result))finishAfterTransition();
+            }
+        });
     }
     private void openDashboard(){
         if(fallback!=null){root.removeView(fallback);fallback=null;fallbackStatus=null;}
@@ -296,7 +302,7 @@ public class MainActivity extends Activity {
         web.addJavascriptInterface(new DiarySync.Bridge(this,()->handler.post(this::requestSync)),"StationDiary");
         web.addJavascriptInterface(new WorkspaceSync.Bridge(this,()->handler.post(this::requestSync)),"StationWorkspace");
         web.addJavascriptInterface(new Theme(),"StationTheme");
-        web.addJavascriptInterface(new Notebook(),"StationNotebook");
+        web.addJavascriptInterface(new LocalNotebook(this),"StationNotebook");
         web.addJavascriptInterface(new LiveStatus.Bridge(this),"StationFocus");
         web.addJavascriptInterface(OfflineWiki.open(this),"StationWiki");
         web.addJavascriptInterface(ChangeJournal.open(this),"StationFeed");

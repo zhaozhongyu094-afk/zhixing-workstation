@@ -74,8 +74,8 @@ async function check() {
     await show({...packet,plan:{reviewStatus:"unavailable",study:[]}});await has("尚无有效学习核对记录");await lacks("合成卡");
     await show({...packet,plan:{reviewed:plan.reviewed,study:[{...card,sourceRef:undefined}]}});
     await has("当前快照未提供可定位的依据文档");await lacks("新的学习事实");
-    await show({...packet,plan:{...plan,study:[{...card,sourceRef:"F:/合成依据.md"}]}});
-    assert.equal(await page.getByRole("button",{name:/查看依据/}).count(),0);await lacks("F:/");
+    await show({...packet,plan:{...plan,study:[{...card,sourceRef:"X:/fixture/wiki-note.md"}]}});
+    assert.equal(await page.getByRole("button",{name:/查看依据/}).count(),0);await lacks("X:/fixture/");
     await show(packet);
     await page.evaluate(()=>{window.testDocs=[];window.onWikiSynced();});
     await has("依据文档尚未保存在手机上");assert.equal(await page.getByRole("button",{name:/查看依据/}).count(),0);

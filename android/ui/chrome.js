@@ -5,52 +5,64 @@ window.stationChrome = (() => {
   const notice = document.getElementById("chrome-notice");
   const status = document.getElementById("chrome-status");
   const update = document.getElementById("chrome-update");
-  // A drag previews position only. A normal click retains the tab selection semantics.
   const dock=document.querySelector("nav");
+  const dockTabs=Array.from(dock.querySelectorAll("button"));
   const dockLens=document.createElement("span");
   dockLens.className="dock-lens";
   dockLens.setAttribute("aria-hidden","true");
   dock.prepend(dockLens);
-  const reduced=matchMedia("(prefers-reduced-motion: reduce)");
-  let drag=null;
+  let drag=null,suppressDockClick=false;
   function releaseDock(event){
     if(!drag || (event?.pointerId!=null && event.pointerId!==drag.id))return;
-    const id=drag.id;
+    const {id,tracking,bounds,first,step}=drag;
+    const commit=tracking && event?.type==="pointerup" &&
+      event.clientX>=bounds.left && event.clientX<bounds.right &&
+      event.clientY>=bounds.top && event.clientY<bounds.bottom;
     drag=null;
+    if(dock.hasPointerCapture(id))dock.releasePointerCapture(id);
     dock.querySelector(".over")?.classList.remove("over");
     dockLens.classList.remove("tracking");
     dockLens.style.removeProperty("transform");
-    if(dock.hasPointerCapture(id))dock.releasePointerCapture(id);
+    if(commit){
+      const index=Math.max(0,Math.min(dockTabs.length-1,Math.round((event.clientX-first)/step)));
+      const target=dockTabs[index];
+      if(target.getAttribute("aria-pressed")!=="true")target.click();
+    }
   }
   dock.addEventListener("pointerdown",event=>{
-    if(!event.isPrimary || event.button!==0 || !stationGlass.motion() || reduced.matches || !event.target.closest("button"))return;
-    const tabs=dock.querySelectorAll("button");
-    const first=tabs[0].getBoundingClientRect(),last=tabs[tabs.length-1].getBoundingClientRect();
-    drag={id:event.pointerId,x:event.clientX,y:event.clientY,center:first.left+first.width/2,
-      travel:last.left-first.left,lastX:event.clientX,lastTime:event.timeStamp,tracking:false};
+    if(!event.isPrimary || event.button!==0 || !dockTabs.includes(event.target.closest("button")))return;
+    suppressDockClick=false;
+    const rect=dockTabs[0].getBoundingClientRect(),last=dockTabs.at(-1).getBoundingClientRect();
+    const lens=dockLens.getBoundingClientRect();
+    const grab=event.clientX>=lens.left && event.clientX<=lens.right ? event.clientX-(lens.left+lens.right)/2 : 0;
+    drag={id:event.pointerId,x:event.clientX,y:event.clientY,bounds:dock.getBoundingClientRect(),
+      first:rect.left+rect.width/2,step:(last.left-rect.left)/(dockTabs.length-1),grab,tracking:false};
   },{passive:true});
   dock.addEventListener("pointermove",event=>{
     if(!drag || event.pointerId!==drag.id)return;
-    const dx=Math.abs(event.clientX-drag.x),dy=Math.abs(event.clientY-drag.y);
     if(!drag.tracking){
+      const dx=Math.abs(event.clientX-drag.x),dy=Math.abs(event.clientY-drag.y);
       if(Math.max(dx,dy)<6)return;
       if(dy>=dx){releaseDock(event);return;}
-      drag.tracking=true;
+      drag.tracking=true;suppressDockClick=true;
       if(contact?.id===drag.id){contact.valid=false;clearPress();}
       dock.setPointerCapture(event.pointerId);
       dockLens.classList.add("tracking");
     }
-    const offset=Math.min(drag.travel,Math.max(0,event.clientX-drag.center));
-    // Keep the centre exactly under the finger. Only distort the decorative layer.
-    const speed=Math.abs(event.clientX-drag.lastX)/Math.max(8,event.timeStamp-drag.lastTime);
-    dock.querySelectorAll("button").forEach((b,i)=>b.classList.toggle("over",i===Math.round(offset/drag.travel*4)));
-    const stretch=stationGlass.mode()==="full" ? 1+Math.min(.075,speed*.055) : 1;
-    drag.lastX=event.clientX;drag.lastTime=event.timeStamp;
-    dockLens.style.transform="translateX("+offset+"px) scale("+stretch+","+(1/stretch)+")";
+    const offset=Math.max(0,Math.min(drag.step*(dockTabs.length-1),event.clientX-drag.first-drag.grab));
+    dockLens.style.transform="translateX("+offset+"px)";
+    const index=Math.max(0,Math.min(dockTabs.length-1,Math.round((event.clientX-drag.first)/drag.step)));
+    if(drag.over!==index){
+      dockTabs[drag.over]?.classList.remove("over");dockTabs[index].classList.add("over");drag.over=index;
+    }
   },{passive:true});
   for(const type of ["pointerup","pointercancel"])dock.addEventListener(type,releaseDock);
   dock.addEventListener("lostpointercapture",event=>{if(event.target===dock)releaseDock(event);});
   dock.addEventListener("pointerleave",event=>{if(!drag?.tracking)releaseDock(event);});
+  dock.addEventListener("click",event=>{
+    if(suppressDockClick && event.detail>0){event.preventDefault();event.stopImmediatePropagation();}
+  },true);
+  document.addEventListener("pointerdown",event=>{if(!event.isPrimary)releaseDock();},{capture:true,passive:true});
   window.addEventListener("blur",()=>releaseDock());
   window.addEventListener("resize",()=>releaseDock());
   window.addEventListener("stationglasschange",()=>{releaseDock();updateBadgeOptics();});
@@ -287,6 +299,7 @@ window.stationChrome = (() => {
   let saved;
   try{saved=localStorage.getItem("zhixing-theme");}catch{}
   setTheme(nextTheme=saved==="dark");
+  tone.addEventListener("pointerdown",e=>{if(document.activeElement?.matches(editor))e.preventDefault();});
   tone.onclick=e=>{
     const dark=nextTheme=!nextTheme;
     wipe?.skipTransition();

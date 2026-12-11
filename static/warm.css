@@ -66,7 +66,7 @@ kbd{font-family:inherit;font-size:12px;line-height:1.3;margin-left:auto}
 .dialogClose,#dialogBack{background:var(--hover);border:0;position:absolute;right:19px;top:20px;color:var(--mid);width:36px;height:36px;min-height:36px;border-radius:50%}
 #dialogBack{right:auto;left:20px}
 #dialogBack:not([hidden])~#dialogBody>h2{margin-left:41px}
-html:has(#dialog[open]){overflow:hidden}
+html:has(#dialog:modal){overflow:hidden}
 #dialog .task-form input,#dialog textarea,.record-edit input,.pj-manage input,.pj-manage textarea,.diary-page textarea{
   color:var(--fg);background:var(--bg);padding:12px 14px;border:1px solid var(--edge);border-radius:13px;min-width:0;max-width:100%;
 }
@@ -100,15 +100,16 @@ html:has(#dialog[open]){overflow:hidden}
   #rail :is(button,a:not([aria-current],.brand)):hover,.tool:hover,#globalSearch:hover,#menu:hover,.base-button:not(.solid):hover,.v-button:hover,#commandList button:hover{background-color:var(--hover);color:var(--fg);border-color:var(--edge)}
   #quick:hover,.pj-btn.pj-primary:hover,.base-button.solid:hover{opacity:.9;background:var(--fg);color:var(--paper)}
 }
+/* Keep the timeline and the inspector independently reachable at desktop widths. */
 @media(min-width:1180px){
-  body:has(.today-page) #dialog:has(.course-detail){
-    --content:min(1190px,calc(100vw - var(--rail-width) - var(--gutter) * 2));
-    --side:calc(var(--content) * .39 + 4px);right:calc((100vw - var(--rail-width) - var(--content))/2 - 10px);
+  body:has(#dialog[open]:not(:modal) .course-detail){--inspector:clamp(350px,31vw,490px)}
+  body:has(#dialog[open]:not(:modal) .course-detail) .workspace{
+    margin-right:calc(var(--inspector) + 20px);--gutter:clamp(24px,2.6vw,44px)
   }
-  #dialog:has(.course-detail)::backdrop{background:#16120e10}
-  body:has(#dialog[open] .course-detail) .today-week{width:calc(61% - 14px)}
-  body:has(#dialog[open] .course-detail) .top-tools{margin-right:calc(39% + 18px)}
-  body:has(#dialog[open] .course-detail) #globalSearch{width:clamp(130px,13vw,192px)}
+  #dialog[open]:not(:modal):has(.course-detail){
+    --side:var(--inspector);z-index:12;inset:16px 16px 16px auto;height:calc(100dvh - 32px);
+    box-shadow:0 8px 28px #15121012
+  }
 }
 @media(max-width:1100px){:root{--rail-width:184px;--gutter:25px}#rail{padding-inline:10px}.brand{padding-left:4px;font-size:16px;gap:6px}.brand strong{font-size:16px}}
 @media(min-width:821px){
@@ -138,11 +139,8 @@ html:has(#dialog[open]){overflow:hidden}
 @media(prefers-reduced-motion:no-preference){
   [data-glass-motion=on] :where(button,.base-button):not(:disabled){transition:scale .12s var(--ease),background-color .12s ease}
   [data-glass-motion=on] :where(button,.base-button):active:not(:disabled,:focus-visible){scale:.97}
-  [data-glass-motion=on] #dialog[data-animate][open]{animation:enter-detail .32s var(--ease)}
   [data-glass-motion=on] #dialog[data-animate][open]::backdrop{animation:dim .19s ease-out}
   [data-glass-motion=on] #dialog[data-animate]:has(#commandField)[open]{animation:enter-search .17s var(--ease)}
-  @keyframes enter-detail{from{transform:translateX(105%)}}
-  @media(max-width:620px){@keyframes enter-detail{from{transform:translateY(104%)}}}
   @keyframes enter-search{from{opacity:0;transform:translateY(-4px) scale(.985)}}
   @keyframes dim{from{opacity:0}}
 }
@@ -158,3 +156,22 @@ html:has(#dialog[open]){overflow:hidden}
 .section-filters button[aria-pressed=true]{background:var(--fg);border-color:var(--fg);color:var(--paper)}
 @media(pointer:coarse){.section-filters button{min-height:44px}}
 @media(hover:hover){.section-filters button[aria-pressed=false]:hover{background:var(--hover)}}
+
+@media(pointer:coarse){
+  #theme,#menu,#quick,#globalSearch,.dialogClose,#dialogBack{min-width:44px;min-height:44px}
+}
+#dialog input:focus-visible,#dialog textarea:focus-visible{outline:2px solid var(--fg);outline-offset:2px}
+.noteReader a,.noteReader .inline-link{text-decoration:underline;text-underline-offset:.18em}
+
+/* A continuous room code or path must wrap inside its own column. */
+.journal-lab{max-width:100%;min-width:0;grid-template-columns:minmax(0,1fr);overflow-wrap:anywhere}
+.journal-room,.journal-lab strong{min-width:0;max-width:100%;overflow-wrap:anywhere}
+#dialogSearch{position:absolute;top:20px;right:62px;background:var(--hover);width:36px;min-height:36px;padding:0}
+#dialog:has(#dialogSearch:not([hidden])) #dialogTitle{margin-right:90px}
+@media(pointer:coarse){
+  #dialogSearch{width:44px;min-height:44px;right:68px}
+  #dialog:has(#dialogSearch:not([hidden])) #dialogTitle{margin-right:100px}
+}
+@media(max-width:320px){
+  #dialog:has(#dialogSearch:not([hidden])) #dialogTitle{margin-inline:0;padding-top:50px}
+}

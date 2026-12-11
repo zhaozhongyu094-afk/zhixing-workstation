@@ -126,6 +126,13 @@ public final class LiveStatus extends BroadcastReceiver {
             .putLong("elapsedEnd",SystemClock.elapsedRealtime()+ms).putInt("boot",boot(c)).putBoolean("finished",false).remove("dismissed").commit();
         update(c);String result=state(c);WorkspaceSync.focusEdit(c,result);return result;
     }
+    static synchronized String cancelIf(Context c,long expectedUntil){
+        String current=state(c);
+        try{
+            if(new JSONObject(current).getLong("until")!=expectedUntil)return current;
+        }catch(Exception unavailable){return current;}
+        return cancel(c);
+    }
     private static synchronized String cancel(Context c){
         SharedPreferences p=store(c);settle(c,p);
         p.edit().putLong("end",0).putLong("elapsedEnd",0).putBoolean("finished",false).commit();
@@ -166,6 +173,7 @@ public final class LiveStatus extends BroadcastReceiver {
             }
         }
         @JavascriptInterface public String reset(){return cancel(activity);}
+        @JavascriptInterface public String resetIf(long expectedUntil){return cancelIf(activity,expectedUntil);}
         @JavascriptInterface public void settings(){
             activity.runOnUiThread(()->activity.startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                 .putExtra(Settings.EXTRA_APP_PACKAGE,activity.getPackageName())));

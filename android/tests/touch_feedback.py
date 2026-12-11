@@ -2,7 +2,8 @@
 
 Requires Python Playwright and Pillow, plus a Chromium browser.
 """
-import argparse,io,json,os,zipfile
+import argparse,io,json,zipfile
+from statistics import median
 from pathlib import Path
 from datetime import datetime,timezone,timedelta
 from PIL import Image,ImageChops
@@ -10,10 +11,11 @@ from playwright.sync_api import sync_playwright
 
 parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument("apk",type=Path)
-parser.add_argument("--browser",type=Path,default=Path(os.environ.get("PROGRAMFILES(X86)","C:/Program Files (x86)"))/"Microsoft/Edge/Application/msedge.exe")
+parser.add_argument("--browser",type=Path,help="Browser executable (defaults to the installed Microsoft Edge channel)")
 parser.add_argument("--preview",type=Path,help="Optional original 780 × 1600 PNG of the synthetic touch viewport")
 parser.add_argument("--optics-dir",type=Path,help="Save the same badge frame with and without refraction as native PNGs")
 parser.add_argument("--compare-scroll",type=Path,metavar="BASE_APK",help="Only benchmark the two offline home pages. Alternate three 20-second runs per build.")
+parser.add_argument("--timings",type=Path,help="Save per-frame benchmark samples and compositor observations as JSON.")
 args=parser.parse_args()
 apk=args.apk
 with zipfile.ZipFile(apk) as z: html=z.read('assets/dashboard.html')
@@ -32,7 +34,8 @@ notes=[dict(id=i+1,title='实验记录 '+str(i),itemId='test-0',itemDomain='even
 bridges='window.StationWiki={catalog:()=>'+json.dumps(json.dumps(docs,ensure_ascii=False),ensure_ascii=False)+',matches:()=>\'[]\',body:()=>("关于电路的实验记录与自测方法。\\n\\n").repeat(170),commit:()=>"12345678"};'
 bridges+='window.StationNotebook={read:()=>localStorage.qaBook||'+json.dumps(json.dumps(dict(items=notes)),ensure_ascii=False)+',save:s=>{localStorage.qaBook=s;return true}};'
 with sync_playwright() as api:
- browser=api.chromium.launch(executable_path=str(args.browser),headless=True,args=['--no-proxy-server'])
+ browser_args={"executable_path":str(args.browser)} if args.browser else {"channel":"msedge"}
+ browser=api.chromium.launch(**browser_args,headless=True,args=['--no-proxy-server'])
  def mobile():
     return browser.new_context(viewport={'width':390,'height':800},device_scale_factor=2,is_mobile=True,has_touch=True)
  def material_media(cdp, motion='no-preference', transparency='no-preference'):
@@ -45,11 +48,16 @@ with sync_playwright() as api:
     # rAF intervals in a simulated viewport are a comparison aid, not phone GPU telemetry.
     with zipfile.ZipFile(args.compare_scroll) as archive:
         baseline=archive.read('assets/dashboard.html')
+    measurements=[]
     for run in range(3):
         for label,body in [('base',baseline),('candidate',html)]:
             context=mobile()
             page=context.new_page()
-            material_media(context.new_cdp_session(page))
+            devtools=context.new_cdp_session(page)
+            material_media(devtools)
+            paints=[]
+            devtools.on('LayerTree.layerPainted',lambda info:paints.append(info['layerId']))
+            devtools.send("LayerTree.enable")
             page.add_init_script(bridges)
             page.route('**/*',lambda route:route.fulfill(content_type='text/html; charset=utf-8',body=body)
                        if route.request.url=='https://app.invalid/' else route.abort())
@@ -59,10 +67,15 @@ with sync_playwright() as api:
             page.evaluate('(s)=>window.showData(s)',json.dumps(snapshot,ensure_ascii=False))
             page.locator('.hero-record').wait_for()
             page.wait_for_timeout(650)
+            paints.clear()
+            page.wait_for_timeout(1200)
+            idle_paints=len(paints)
             timing=page.evaluate("""async ()=>{
                 const travel=Math.min(650,document.documentElement.scrollHeight-innerHeight);
                 if(travel<150)throw Error("Home fixture cannot scroll");
-                const gaps=[];
+                const gaps=[],longTasks=[];
+                const observer=new PerformanceObserver(list=>longTasks.push(...list.getEntries().map(e=>e.duration)));
+                observer.observe({type:'longtask'});
                 let start,previous;
                 await new Promise(resolve=>{
                     function frame(t){
@@ -75,14 +88,24 @@ with sync_playwright() as api:
                     }
                     requestAnimationFrame(frame);
                 });
-                gaps.sort((a,b)=>a-b);
+                longTasks.push(...observer.takeRecords().map(e=>e.duration));
+                observer.disconnect();
+                const sorted=[...gaps].sort((a,b)=>a-b);
                 return {travel,mode:document.documentElement.dataset.glass||"original",
-                    samples:gaps.length,p95_ms:+gaps[Math.ceil(gaps.length*.95)-1].toFixed(2),
+                    samples:gaps.length,longTasks_ms:longTasks,intervals:gaps.map(t=>+t.toFixed(2)),p95_ms:+sorted[Math.ceil(gaps.length*.95)-1].toFixed(2),
                     over_25ms:gaps.filter(x=>x>25).length};
             }""")
             if label=="candidate":assert timing["mode"]=="full",timing
-            print(run+1,label,timing,flush=True)
+            timing.update(run=run+1,build=label,idlePaintsIn1200ms=idle_paints)
+            measurements.append(timing)
+            print({key:value for key,value in timing.items() if key not in ('intervals','longTasks_ms')},
+                  'longTasks',len(timing['longTasks_ms']),flush=True)
             context.close()
+    if args.timings:
+        args.timings.write_text(json.dumps(measurements),encoding='utf8')
+    medians={name:median(row['p95_ms'] for row in measurements if row['build']==name)
+             for name in ('base','candidate')}
+    print("Median P95 milliseconds",medians,flush=True)
     browser.close()
     raise SystemExit(0)
  context=mobile()
@@ -210,17 +233,48 @@ with sync_playwright() as api:
  b1=homebtn.bounding_box();b2=other.bounding_box();midY=b1['y']+b1['height']/2
  tapxy((b1['x']+b1['width']+b2['x'])/2,midY)
  assert homebtn.get_attribute('aria-pressed')=='true'
- cdp.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[{'x':b1['x']+12,'y':midY}]})
+ def finger(kind,x=None,y=None):
+    points=[] if x is None else [{'x':x,'y':y}]
+    cdp.send('Input.dispatchTouchEvent',{'type':kind,'touchPoints':points})
+ def active():
+    return dock.locator('button[aria-pressed=true]').inner_text()
+ def swipe(start,end,finish='touchEnd',reverse=False,outside=False):
+    a=start.bounding_box();b=end.bounding_box()
+    x=a['x']+a['width']/2;target=b['x']+b['width']/2;y=a['y']+a['height']/2
+    finger('touchStart',x,y)
+    for fraction in [.25,.55,.8,1]:finger('touchMove',x+(target-x)*fraction,y)
+    if reverse:finger('touchMove',x,y)
+    if outside:finger('touchMove',target,a['y']-18)
+    finger(finish)
+ start=b1['x']+12
+ finger('touchStart',start,midY)
  for fraction in [.3,.6,.9,1.]:
-    x=b1['x']+12+(b2['x']-b1['x'])*fraction
-    cdp.send('Input.dispatchTouchEvent',{'type':'touchMove','touchPoints':[{'x':x,'y':midY}]})
-    first_center=b1['x']+b1['width']/2
-    frames()
+    x=start+(b2['x']-b1['x'])*fraction
+    finger('touchMove',x,midY);frames()
     actual=page.locator('.dock-lens').evaluate("e=>new DOMMatrix(getComputedStyle(e).transform).m41")
-    assert abs(actual-max(0,x-first_center))<1.1,(actual,x-first_center)
- cdp.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]})
- assert homebtn.get_attribute('aria-pressed')=='true','drag across tabs switched the page'
- print('Hero padding/edges, outside margin, gap between tabs and cross-tab drag passed',flush=True)
+    assert abs(actual-(x-start))<1.1,(actual,x-start)
+    assert active()=='今日','Preview must not navigate until release'
+ finger('touchEnd')
+ assert active()=='课表'
+ page.wait_for_timeout(240)
+ swipe(other,homebtn,reverse=True);assert active()=='课表'
+ swipe(other,homebtn,finish='touchCancel');assert active()=='课表'
+ swipe(other,homebtn,outside=True);assert active()=='课表'
+ for mode in ['static','light','full']:
+    page.evaluate("mode=>{const s=document.querySelector('#glassPreference');s.value=mode;s.dispatchEvent(new Event('change'))}",mode)
+    swipe(other,homebtn);assert active()=='今日',mode
+    swipe(homebtn,other);assert active()=='课表',mode
+ material_media(cdp,motion='reduce')
+ swipe(other,homebtn);assert active()=='今日'
+ material_media(cdp)
+ # A vertical start belongs to the document, even if the finger then crosses another tab.
+ finger('touchStart',start,midY);finger('touchMove',start,midY-14)
+ finger('touchMove',b2['x']+12,midY-16);finger('touchEnd')
+ assert active()=='今日'
+ assert page.locator('.chrome-context h1').inner_text()=='今日'
+ other.focus();page.keyboard.press('Enter');assert active()=='课表'
+ assert page.locator('.chrome-context h1').inner_text()=='周课表'
+ print('Dock: 1:1 tracking, single release selection, reversal, cancellation, outside, vertical, three tiers, reduced motion and keyboard passed',flush=True)
  for location,selector in [('今日','.hero-record'),('课表','.tt-card')]:
     tab(location)
     for i in range(24):

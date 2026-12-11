@@ -13,8 +13,9 @@
   }
   // Private drafts live only in this WebView, scoped to the current preview or account surface.
   const sessions=new Map();
+  const hasDrafts=()=>[...sessions.values()].some(s=>s.pending.size||[...s.days.values()].some(rows=>rows.size));
   window.addEventListener("beforeunload",event=>{
-    if([...sessions.values()].some(s=>s.pending.size||[...s.days.values()].some(rows=>rows.size))){
+    if(hasDrafts()){
       event.preventDefault();event.returnValue=true;
     }
   });
@@ -54,6 +55,7 @@
         if(!sameView)return;
         const box=el(container,"div",null,"diary-conflict");el(box,"strong","这项记录已在另一端修改");
         el(box,"p","当前版本 · "+describe(result.current??null));el(box,"p","本次修改 · "+describe(op));
+        conflictDetails(box,op.text,Date.now());
         function unchanged(){
           if(drafts.get(draftKey)===savedDraft)return true;
           message("草稿又有修改，请重新保存后核对。");box.remove();return false;
@@ -74,6 +76,17 @@
       if(sameView){message(api.mobile?"已保存到本机":"已在 Windows 入库");await load();}
       else if(unchanged)session.afterSave?.();
     }
+    function conflictDetails(box,draft,observedAt){
+      if(observedAt)el(box,"small","发现冲突 · "+new Date(observedAt).toLocaleString("zh-CN",{hour12:false}));
+      if(typeof draft!=="string")return;
+      button(box,"复制草稿",async()=>{
+        try{await navigator.clipboard.writeText(draft);message("草稿已复制。");return;}catch{}
+        const copy=el(box,"textarea");copy.value=draft;copy.readOnly=true;copy.setAttribute("aria-label","待复制的草稿");
+        copy.focus();copy.select();
+        if(document.execCommand?.("copy")){copy.remove();message("草稿已复制。");}
+        else message("草稿已选中，可用系统复制。");
+      });
+    }
     function describe(row){if(!row)return "尚无记录";if("done" in row)return row.done?"已勾选":"未勾选";return row.text===null?"已删除":row.text;}
     function op(type,id,rev){return {schemaVersion:1,opId:createId(),date:shownDate,type,itemId:id,baseRev:rev};}
     function feedback(box,row,type){
@@ -83,6 +96,7 @@
       if(!row.problem)return;
       const alert=el(box,"div",null,"diary-conflict");
       el(alert,"p","Windows 版本 · "+describe(row.problem.current));el(alert,"p","本机版本 · "+describe(row));
+      conflictDetails(alert,row.text,row.problem.observedAt);
       async function resolve(keep){const originalDay=shownDate;
         const v=await api.resolve(originalDay,type,row.id,keep,row.problem.currentRev??-1);
         if(!box.isConnected || shownDate!==originalDay)return;
@@ -132,6 +146,7 @@
       }
       if(!root.isConnected || serial!==n || day!==date)return;
       if(background && (editing || body.contains(document.activeElement)&&document.activeElement.tagName==="TEXTAREA"))return;
+      if(value?.date && value.date!==day){message("收到其他日期的日记，请重新读取。");return;}
       if(value?.error||!Array.isArray(value?.cards)||!Array.isArray(value?.entries)){message(value?.error||"日记暂不可读");return;}
       if(shownDate!==day && (editing||session.manual))message(editing?"本次会话草稿 · "+day:day+" 的日记");
       const active=document.activeElement;
@@ -166,15 +181,20 @@
         date=session.date=day;drafts=draftsFor(day);editing=drafts.size>0;
         message(editing?"本次会话草稿 · "+day:"正在读取 "+day+" 的日记…");
       }
-      field.value=date;
+      field.value=date;goToday.hidden=date===today();
     }
     function onDay(){
       if(!field.value || field.value>today()){field.value=date;return;}
-      session.manual=true;selectDate(field.value);load().catch(()=>message("日记暂不可读"));
+      session.manual=field.value!==today();selectDate(field.value);load().catch(()=>message("日记暂不可读"));
     }
     field.onchange=onDay;
+    const goToday=button(head,"回到今天",async()=>{
+      session.manual=false;field.max=today();selectDate(today());goToday.hidden=true;
+      await load();
+    });
+    goToday.hidden=date===today();
     function updateDay(){
-      field.max=today();
+      field.max=today();goToday.hidden=date===field.max;
       if(!session.manual && !editing && !session.pending.size)selectDate(today());
     }
     button(head,"刷新日记",async()=>{updateDay();api.refresh?.();if(!editing)await load(true);else message("已请求同步；编辑内容仍保留。");});
@@ -189,10 +209,12 @@
       if(root.isConnected)load(true).catch(()=>message("日记暂不可读"));
     };
     window.stationDiaryUpdated=()=>{
-      if(!root.isConnected || editing || session.pending.size || body.contains(document.activeElement)&&document.activeElement.tagName==="TEXTAREA")return;
+      if(!root.isConnected)return;
+      field.max=today();goToday.hidden=date===field.max;
+      if(editing || session.pending.size || body.contains(document.activeElement)&&document.activeElement.tagName==="TEXTAREA")return;
       updateDay();session.refresh();
     };
     load().catch(()=>message("日记暂不可读"));
   }
-  window.stationDiary={mount};
+  window.stationDiary={mount,hasDrafts};
 })();

@@ -18,7 +18,7 @@ public class WikiImagesTest {
         ZipEntry e=new ZipEntry(name);e.setMethod(ZipEntry.STORED);e.setSize(data.length);e.setCrc(crc.getValue());
         out.putNextEntry(e);out.write(data);out.closeEntry();
     }
-    private static byte[] pack(String path,int count,byte[] data)throws Exception{
+    static byte[] pack(String path,int count,byte[] data)throws Exception{
         ByteArrayOutputStream bytes=new ByteArrayOutputStream();
         try(ZipOutputStream out=new ZipOutputStream(bytes)){
             entry(out,"manifest.json",("{\"format\":\"zhixing-images-v1\",\"count\":"+count+"}").getBytes(StandardCharsets.UTF_8));

@@ -78,14 +78,15 @@
   function open(id) {
     const p=project(id);
     if (!p) return work().toast("项目未登记。");
-    if(p.wikiOnly)return work().modal(p.name,card(p));
+    let refreshHome=false;
     try{
       if(localStorage.getItem("journal.lastProject")!==id){
         localStorage.setItem("journal.lastProject",id);
-        if(!location.hash||location.hash==="#home")work().render();
+        refreshHome=!location.hash||location.hash==="#home";
       }
     }catch{}
-    work().modal(p.name, `<div class="pj-detail" data-project-detail="${esc(id)}">
+    if(p.wikiOnly)work().modal(p.name,card(p));
+    else work().modal(p.name, `<div class="pj-detail" data-project-detail="${esc(id)}">
       <div class="pj-detail-heading">${mark(p)}<div><span class="pj-field">${esc(p.field)}</span><p>${esc(p.phase)}</p></div></div>
       <p class="pj-description">${esc(p.description)}</p><div class="pj-next"><span>下一步</span><p>${esc(p.next)}</p></div>
       ${p.wikiReview?work().dailySource(p.wikiReview):""}<section><h3>项目资料</h3><p class="pj-note">记录日期 ${esc(p.date || "未登记")}</p><code class="pj-path">${esc(p.path)}</code>
@@ -93,6 +94,7 @@
       <button type="button" class="pj-btn" data-act="doc" data-path="${esc(p.note)}">wiki 原文</button></div></section>
       <section><h3>Codex 对话</h3><p class="pj-note">${esc(chatLabel(p))}</p>${entryButtons(p)}</section>
       <section><h3>Git 状态</h3>${gitDetail(p)}</section>${p.id==="sea"?window.Views.traceChart(work().state().trace):""}</div>`);
+    if(refreshHome)work().render();
   }
 
   function boundRow(p, chat) {

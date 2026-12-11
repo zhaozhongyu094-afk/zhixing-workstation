@@ -234,6 +234,17 @@ test("desktop daily learning cards and note navigation in an isolated browser", 
     assert.ok((await page.locator("#dialogBody p").innerText()).includes("b.csv"));
     await page.keyboard.press("Escape");
     assert.equal(await page.locator("#dialog[open]").count(),0);
+    // Closing a preview invalidates its reservation. Reopening B and confirming twice applies exactly one payload.
+    let finishImport,beginImport;
+    const imported=[],startedImport=new Promise(resolve=>{beginImport=resolve;}),importGate=new Promise(resolve=>{finishImport=resolve;});
+    await page.route("**/api/import",async route=>{
+      imported.push(route.request().postDataJSON());beginImport();await importGate;
+      return route.fulfill({json:{added:1,updated:0}});
+    });
+    await page.locator('[data-view-action="import"]').click();await page.locator("#viewImport").setInputFiles(csv("b.csv"));
+    await page.getByRole("button",{name:"确认导入"}).evaluate(b=>{b.click();b.click();});
+    await startedImport;finishImport();await page.waitForSelector("#dialog[open]",{state:"hidden"});
+    assert.equal(imported.length,1);assert.equal(imported[0].name,"b.csv");assert.equal(imported[0].confirmation,"b.csv");
     const bells=page.locator('[data-view-action="bellTimes"]');
     await bells.click();
     await page.getByText("暂无已登记的节次作息。").waitFor();

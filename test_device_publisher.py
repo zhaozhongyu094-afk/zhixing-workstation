@@ -45,7 +45,7 @@ class PublishOrderTests(unittest.TestCase):
         from sources import REVIEW
         allowed=REVIEW["sources"]["classes"][2]
         self.assertEqual(relay_sync.published_row({"sourceLabel":allowed},"title")["sourceLabel"],allowed)
-        self.assertNotIn("sourceLabel",relay_sync.published_row({"sourceLabel":"C:/private/list.csv"},"title"))
+        self.assertNotIn("sourceLabel",relay_sync.published_row({"sourceLabel":"X:/fixture/list.csv"},"title"))
         self.assertNotIn("sourceLabel",relay_sync.published_row({"sourceLabel":"PRIVATE SOURCE"},"title"))
 
     def test_failed_page_never_advances_head_and_retry_publishes_all(self):

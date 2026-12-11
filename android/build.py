@@ -9,8 +9,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
-SDK = Path(os.environ.get("ANDROID_HOME", "E:/DevEnvironment/SDKs/Android"))
-JAVA = Path(os.environ.get("JAVA_HOME", "C:/Program Files/Java/jdk-17")) / "bin"
+SDK = Path(os.getenv("ANDROID_HOME") or os.getenv("ANDROID_SDK_ROOT") or Path(os.environ["LOCALAPPDATA"]) / "Android/Sdk")
+JAVA = Path(os.environ["JAVA_HOME"]) / "bin" if os.getenv("JAVA_HOME") else Path(shutil.which("javac") or "javac").parent
 TOOLS = SDK / "build-tools/35.0.0"
 PLATFORM = SDK / "platforms/android-36/android.jar"
 OUT = Path(os.environ["ZHIXING_APK_OUT"]) if "ZHIXING_APK_OUT" in os.environ else ROOT / "安卓/知行工作站.apk"
@@ -51,15 +51,9 @@ def main():
             resources=tmp/"res";shutil.copytree(HERE/"res",resources)
             (resources/"raw").mkdir(exist_ok=True);shutil.copyfile(stage_ca,resources/"raw/stage_ca.pem")
             (resources/"xml/diary_stage_tls.xml").write_text('<network-security-config><domain-config cleartextTrafficPermitted="false"><domain>localhost</domain><trust-anchors><certificates src="@raw/stage_ca"/></trust-anchors></domain-config></network-security-config>',encoding="utf8")
+        sources = sorted(p for p in (HERE/"src/local/zhixing/station").glob("*.java") if p.name != "StationProfile.java")
         run(JAVA/"javac.exe", "-encoding", "UTF-8", "-source", "8", "-target", "8", "-bootclasspath", boot,
-            "-d", classes, HERE/"src/local/zhixing/station/MainActivity.java", HERE/"src/local/zhixing/station/StatusLine.java",
-            HERE/"src/local/zhixing/station/OfflineWiki.java", HERE/"src/local/zhixing/station/WikiImages.java", HERE/"src/local/zhixing/station/SoftwareUpdate.java",
-            HERE/"src/local/zhixing/station/InstallFile.java", HERE/"src/local/zhixing/station/CloudWiki.java", HERE/"src/local/zhixing/station/CloudImages.java", HERE/"src/local/zhixing/station/WorkspaceSync.java",
-            HERE/"src/local/zhixing/station/DeviceAccess.java", HERE/"src/local/zhixing/station/StationSync.java",
-            HERE/"src/local/zhixing/station/SyncJob.java", HERE/"src/local/zhixing/station/ChangeJournal.java",
-            HERE/"src/local/zhixing/station/StationWidget.java", HERE/"src/local/zhixing/station/LiveStatus.java",
-            HERE/"src/local/zhixing/station/TimetableSlot.java", HERE/"src/local/zhixing/station/ClassReminder.java",
-            HERE/"src/local/zhixing/station/ChangeNotice.java", profile, HERE/"src/local/zhixing/station/DiaryBook.java", HERE/"src/local/zhixing/station/DiarySync.java")
+            "-d", classes, *sources, profile)
         run(JAVA/"jar.exe", "cf", tmp/"classes.jar", "-C", classes, ".")
         run(JAVA/"java.exe", "-cp", TOOLS/"lib/d8.jar", "com.android.tools.r8.D8", "--release", "--min-api", "34",
             "--lib", PLATFORM, "--output", tmp, tmp/"classes.jar")
@@ -109,6 +103,12 @@ def main():
         if f"Signer #1 certificate SHA-256 digest: {original}" not in certificate:
             raise ValueError("签名与已发行的 1.7 不一致。")
         run(*signer,"verify","--verbose",tmp/"signed.apk")
+        offline_size=page.stat().st_size
+        if offline_size>4*1024*1024:
+            raise ValueError("内联离线页超过原生 4 MiB 读取上限")
+        aligned_size = (tmp/"aligned.apk").stat().st_size
+        signed_size = (tmp/"signed.apk").stat().st_size
+        print(f"Offline page {offline_size} bytes; aligned {aligned_size} bytes; signed {signed_size} bytes.")
         stage = OUT.with_suffix(".partial")
         shutil.copyfile(tmp/"signed.apk",stage)
         os.replace(stage,OUT)

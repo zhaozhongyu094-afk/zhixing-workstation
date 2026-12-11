@@ -49,16 +49,35 @@ details>summary{padding-block:11px}
 .find-results .picked{background:var(--bg)}
 .find-results .glass-action{margin:8px 6px 0 0}
 .sheet-body .mini-search{padding:0;border:0;margin-block:14px}
-.page-heading{display:flex;align-items:center;position:sticky;z-index:5;top:0;min-height:66px;padding-right:clamp(8px,3vw,18px);background:var(--bg)}
-.chrome-title,.utilities,.chrome-actions{display:flex;align-items:center;gap:8px}
-.chrome-title{margin-right:auto;min-width:0}
-.chrome-title h1{font-size:1rem;line-height:1.2;letter-spacing:-.02em}
-.chrome-title svg{width:24px;height:24px;flex:none}
-.utilities{gap:0}
+.page-heading{
+ display:flex;align-items:center;justify-content:space-between;gap:8px;position:sticky;z-index:5;top:0;
+ min-height:68px;padding:8px clamp(10px,4vw,24px);background:transparent;pointer-events:none
+}
+.chrome-leading{min-width:0;display:flex;align-items:center;gap:6px}
+.chrome-title,.chrome-tools,#chrome-back{
+ display:flex;align-items:center;pointer-events:auto;min-height:48px;border:1px solid var(--edge);
+ background:var(--paper);box-shadow:0 2px 8px #211e1810;border-radius:22px
+}
+html:not([data-glass=static]) :is(.chrome-title,.chrome-tools,#chrome-back){
+ background:color-mix(in srgb,var(--paper) 89%,transparent);backdrop-filter:blur(8px)
+}
+.chrome-title{min-width:0;gap:9px;padding:5px 15px 5px 12px}
+#chrome-back{width:44px;min-height:44px;flex:none;padding:10px;border-radius:50%;justify-content:center}
+#chrome-back[hidden]{display:none}
+#chrome-back svg{width:22px;height:22px}
+.chrome-leading:has(#chrome-back:not([hidden])) .chrome-title>svg{display:none}
+.chrome-title>svg{width:22px;height:22px;flex:none;color:var(--fg)}
+.chrome-context{min-width:0;display:grid;gap:2px}
+.chrome-context small,.chrome-title h1{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chrome-context small{font-size:.67rem;line-height:1.1;color:var(--mid)}
+.chrome-title h1{font-size:1rem;line-height:1.17;letter-spacing:-.02em}
+.chrome-tools{position:relative;padding:1px 2px;border-radius:25px;flex:none}
+.utilities,.chrome-actions{display:flex;align-items:center}
 .utilities svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-linecap:round;stroke-width:1.7}
 .utilities button,.chrome-more>summary{width:44px;height:44px;display:grid;place-items:center;border-radius:50%;padding:0}
 .chrome-actions,.chrome-more{position:relative}
-.chrome-actions{gap:5px;flex:none}
+.chrome-actions{gap:3px;flex:none}
+.utilities{border-inline-end:1px solid var(--edge)}
 .chrome-more>summary{list-style:none;font:600 1.1rem/1 sans-serif;letter-spacing:.08em}
 .chrome-more>summary::-webkit-details-marker{display:none}
 .chrome-menu{
@@ -94,8 +113,17 @@ html[data-glass=full] .chrome-actions:has(.chrome-attention:not([hidden])) .glas
 }
 @media(max-width:370px){
  .page-heading:has(.chrome-attention:not([hidden])) .chrome-title svg{display:none}
+ .chrome-title{padding-inline:10px}
  .page-heading:has(.chrome-attention:not([hidden])) h1{font-size:.85rem}
  .page-heading:has(.chrome-attention:not([hidden])){padding-inline:8px}
+}
+@media(max-width:290px){
+ .page-heading{flex-wrap:wrap;gap:3px;padding-inline:6px}
+ .chrome-tools{max-width:100%;margin-left:auto;flex-wrap:wrap;justify-content:flex-end}
+ .chrome-menu{max-width:calc(100vw - 16px)}
+}
+@media(forced-colors:active),(prefers-contrast:more){
+ html .page-heading :is(.chrome-tools,.chrome-title,#chrome-back){background:Canvas;border-color:CanvasText;box-shadow:none;backdrop-filter:none}
 }
 html.sheet-open{overflow:hidden}
 html[data-glass-motion=on]:not(.keyboard-input) :is(.page-heading,nav){transition:opacity 150ms var(--ease)}
@@ -106,7 +134,7 @@ html[data-glass-motion=on]:not(.keyboard-input) :is(.page-heading,nav){transitio
 nav{
  position:fixed;z-index:3;bottom:calc(15px + env(safe-area-inset-bottom));left:15px;right:15px;
  max-width:465px;margin:auto;padding:5px;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;
- border-radius:36px;touch-action:pan-y;isolation:isolate;border:1px solid var(--edge);
+ border-radius:36px;touch-action:pan-y pinch-zoom;isolation:isolate;border:1px solid var(--edge);
  background:var(--paper);box-shadow:0 6px 34px #1e171414,0 1px 6px #1e17140a
 }
 html:not([data-glass=static]) nav{background:transparent}
@@ -115,7 +143,7 @@ html:not([data-glass=static]) nav::before{
  background:color-mix(in srgb,var(--paper) 76%,transparent);backdrop-filter:blur(5px);
 }
 html[data-glass=full] nav:before{backdrop-filter:blur(1.2px);background:color-mix(in srgb,var(--paper) 56%,transparent)}
-nav button{z-index:2;border-radius:99px;padding:4px 0;min-width:0;min-height:55px;text-align:center;color:var(--mid);font-size:.72rem;line-height:1.3;--press-fill:transparent}
+nav button{touch-action:pan-y pinch-zoom;user-select:none;z-index:2;border-radius:99px;padding:4px 0;min-width:0;min-height:55px;text-align:center;color:var(--mid);font-size:.72rem;line-height:1.3;--press-fill:transparent}
 nav button[aria-pressed=true],nav button.over{color:var(--paper);font-weight:600}
 nav:has(.tracking) button:not(.over){color:var(--mid)}
 nav button svg{display:block;margin:0 auto 3px;width:21px;height:21px}
@@ -130,8 +158,18 @@ html[data-glass-motion=on]:not(.keyboard-input) .dock-lens:not(.tracking),
 html[data-glass-motion=on]:not(.keyboard-input) .strip i{transition:transform 220ms var(--ease)}
 html[data-glass-motion=on]:not(.keyboard-input) :is(.glass-action,.utilities button,.chrome-more>summary,.hero-record){transition:scale 120ms var(--ease)}
 html[data-glass-motion=on]:not(.keyboard-input) :is(.glass-action,.utilities button,.chrome-more>summary,.hero-record)[data-touch-pressed]{scale:.97}
-html[data-glass-motion=on]:not(.keyboard-input) .chrome-more[open] .chrome-menu{animation:menu-in 160ms var(--ease);transform-origin:calc(100% - 22px) top}
-@keyframes menu-in{from{opacity:0;transform:scale(.97) translateY(-4px)}}
+/* Native details handles focus and Escape. Let a second tap reverse the painted menu. */
+@supports selector(details::details-content){
+ html[data-glass-motion=on]:not(.keyboard-input) .chrome-more::details-content{content-visibility:visible}
+ html[data-glass-motion=on]:not(.keyboard-input) .chrome-menu{
+  visibility:hidden;opacity:0;transform:translateY(-4px) scale(.97);transform-origin:calc(100% - 22px) top;
+  transition:transform 160ms var(--ease),opacity 160ms ease-out,visibility 0s 160ms
+ }
+ html[data-glass-motion=on]:not(.keyboard-input) .chrome-more[open] .chrome-menu{
+  visibility:visible;opacity:1;transform:none;transition-delay:0s
+ }
+ .chrome-more:not([open]) .chrome-menu{pointer-events:none}
+}
 ::view-transition-old(root),::view-transition-new(root){animation:none;mix-blend-mode:normal}
 ::view-transition-new(root){animation:spread 280ms cubic-bezier(.77,0,.175,1)}
 @keyframes spread{from{clip-path:circle(0 at var(--point))}to{clip-path:circle(var(--radius) at var(--point))}}
@@ -248,5 +286,22 @@ html[data-glass=full] nav::after{
 .writable [aria-pressed=true]:first-child:before{content:"✓";background:var(--fg);color:var(--paper);font-size:.8rem}
 .writable .priority-choice{flex:1;min-width:0;text-align:left;padding-inline:0 8px}
 .writable [aria-pressed=true]+button{text-decoration:line-through;color:var(--mid)}
-.todo-row.synced:before{height:14px;width:13px;border-radius:4px}
+.todo-row.synced::before{display:none}
+.todo-row.synced::after{
+ content:"";width:7px;height:7px;flex:none;margin-inline-end:3px;border:solid var(--mid);
+ border-width:1.5px 1.5px 0 0;transform:rotate(45deg)
+}
+@media(max-width:350px){.next-deadline.synced::after{display:none}}
 .sheet-body .record-details .glass-action{margin-right:8px}
+
+/* Body text can be enlarged independently of the surrounding compact controls. */
+.sheet-panel textarea,.sheet-panel input:not([type=checkbox]),#notebook textarea{font-size:max(1rem,16px)}
+.sheet-panel :is(textarea,input):focus-visible{outline:2px solid var(--fg);outline-offset:1px}
+.noteReader a,.noteReader .inline-link{text-decoration:underline;text-underline-offset:.18em}
+
+.next-deadline>span{min-width:0;overflow-wrap:anywhere}
+@media(max-width:350px){
+ .next-deadline{display:grid;grid-template-columns:minmax(0,1fr);gap:2px}
+ .todo-row.next-deadline::before{display:none}
+ .todo-row.next-deadline small{margin-left:0;white-space:normal;overflow-wrap:anywhere}
+}

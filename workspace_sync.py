@@ -72,7 +72,7 @@ class Workspace:
             db.execute("BEGIN IMMEDIATE")
             old=db.execute("SELECT request,receipt FROM workspace_receipts WHERE op=?",(op["opId"],)).fetchone()
             if old:
-                return json.loads(old[1]) if old[0]==digest else {"status":"rejected"}
+                return json.loads(old[1]) if old[0]==digest else {"status":"rejected","reason":"opId-reused"}
             current=self.row(db,key);rev=current["rev"] if current else 0
             match=REVIEW.fullmatch(key)
             if rev!=op["baseRev"]:

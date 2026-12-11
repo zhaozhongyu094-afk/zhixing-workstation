@@ -75,7 +75,7 @@
   }
   function detailRow(label,value) {return `<dt>${esc(label)}</dt><dd>${esc(value)}</dd>`;}
   const recordKey=(item,rows)=>item.id || String(rows.indexOf(item));
-  const editRecord=(domain,item)=>item.id&&Number.isInteger(item.revision)?'<button class="v-button" '+action('editRecord',item.id)+' data-domain="'+domain+'">修订安排</button>':'';
+  const editRecord=(domain,item)=>!readOnlyPreview()&&item.id&&Number.isInteger(item.revision)?'<button class="v-button" '+action('editRecord',item.id)+' data-domain="'+domain+'">修订安排</button>':'';
   function changeDetail(c,s){
     const current=stationItems.lookup(s,c.domain,c.id),lines=stationItems.lines(c);
     const source=c.sourceLabel || (current&&stationItems.source(s,current));
@@ -103,7 +103,7 @@
     if(domain==='activities'){activityDetails(item);return;}
     const due=domain==='tasks'?(item.due||'未设截止日期'):(item.weeks?'第 '+item.weeks+' 周':'日期待定');
     window.Work.modal(item.title,'<div class="v-dialog-view"><p class="v-label">'+esc(stationItems.domains[domain])+'</p><p>'+esc(due)+'</p>'+
-      (domain==="tasks"?'<button class="v-button" '+action("tasks","")+'>管理个人待办</button>':'')+
+      (domain==="tasks"&&!readOnlyPreview()?'<button class="v-button" '+action("taskFocus",item.id)+'>进入专注</button> <button class="v-button" '+action("tasks","")+'>管理个人待办</button>':'')+
       (item.note?'<p>'+esc(item.note)+'</p>':'')+(item.sourceLabel?'<p>来源 · '+esc(item.sourceLabel)+'</p>':'')+'</div>');
   }
   function editItem(domain,item){
@@ -114,8 +114,11 @@
     window.Work.modal('修订安排','<form class="record-edit"><h3>'+esc(item.title)+'</h3>'+inputs+
       '<p role="status" class="edit-status"></p><div class="device-tools"><button type="button" class="v-button" '+action('record',item.id)+' data-domain="'+domain+'">取消</button><button class="base-button solid" type="submit">保存修订</button></div></form>');
     const form=document.querySelector('#dialog .record-edit');
+    let edits=0;form.oninput=()=>edits++;
     form.onsubmit=async event=>{
       event.preventDefault();const button=form.querySelector('[type=submit]'),status=form.querySelector('.edit-status');
+      if(button.disabled)return;
+      const submitted=edits;
       const changes={};for(const [key] of fields){const value=form.elements[key].value.trim();if(value!==(item[key]||''))changes[key]=value;}
       if(!Object.keys(changes).length){status.textContent='内容没有变化。';return;}
       button.disabled=true;
@@ -123,9 +126,30 @@
         await window.Work.api('/api/records',{domain,id:item.id,expectedRevision:item.revision,expectedView:item.editToken,changes});
         await window.Work.reload();if(!form.isConnected)return;
         const state=window.Work.state(),latest=stationItems.lookup(state,domain,item.id);
+        if(latest&&edits!==submitted){item=latest;status.textContent='先前修订已保存，新输入仍是草稿。';button.disabled=false;return;}
         if(latest)openRecord(domain,latest,state);else window.Work.close();
         window.Work.toast('修订已保存。');
-      }catch(e){status.textContent=e.message;button.disabled=false;}
+      }catch(e){
+        status.textContent=e.message;button.disabled=false;
+        if(e.status!==409||!form.isConnected)return;
+        try{await window.Work.reload();}catch{return;}
+        if(!form.isConnected)return;
+        const latest=stationItems.lookup(window.Work.state(),domain,item.id);
+        if(!latest){status.textContent='事项已移除。输入仍可复制。';return;}
+        status.textContent='当前版本 '+latest.revision+' · '+new Date().toLocaleTimeString()+' 本机核对';
+        for(const [key,label] of fields){
+          const line=document.createElement('span');line.style.display='block';
+          line.textContent=label+' · 当前：'+(latest[key]||'未填')+'　我的：'+(form.elements[key].value||'未填');
+          status.append(line);
+        }
+        const compare=document.createElement('button');
+        compare.type='button';compare.className='v-button';compare.textContent='保留草稿，按当前版本核对';
+        compare.onclick=()=>{
+          for(const [key] of fields)if(form.elements[key].value===(item[key]||''))form.elements[key].value=latest[key]||'';
+          item=latest;status.textContent='已载入当前版本。核对草稿后可保存修订。';
+        };
+        status.append(compare);
+      }
     };
   }
   // Keep each unsaved note and retry token in this window only, keyed by occurrence.
@@ -157,7 +181,7 @@
       save.disabled=Boolean(composing||draft.busy||!draft.text.trim());
     }
     const remember=()=>{draft.start=field.selectionStart;draft.end=field.selectionEnd;};
-    field.oninput=()=>{draft.text=field.value;draft.message="";remember();
+    field.oninput=()=>{draft.edit=(draft.edit||0)+1;draft.text=field.value;draft.message="";remember();
       save.disabled=Boolean(composing||draft.busy||!draft.text.trim());
       feedback.textContent=draft.text?"本次会话草稿":"保存至随手记";
     };
@@ -208,7 +232,7 @@
       const value={title,done:false,due:"",focusDay:e.date,itemDomain:"events",itemId:e.id,itemTitle:latest.title};
       const text=JSON.stringify(value);
       if(draft.op?.text!==text)draft.op={schemaVersion:1,date:"workspace",type:"work.set",itemId:draft.op?.itemId||"note:"+crypto.randomUUID(),opId:crypto.randomUUID(),baseRev:0,text};
-      const op=draft.op;
+      const op=draft.op,edit=draft.edit;
       draft.busy=true;draft.update();
       let saved=false;
       try{
@@ -216,7 +240,7 @@
         if(receipt.status==="applied"&&receipt.current?.id===op.itemId){
           saved=true;
           (draft.entries??=new Map()).set(op.itemId,value);
-          if(draft.text.trim()===title&&!composing){draft.text="";draft.start=draft.end=0;}
+          if(draft.edit===edit && !composing){draft.text="";draft.start=draft.end=0;}
           draft.message=draft.text?"已存本机，新输入尚未保存":"已存本机";
           draft.op=null;
         }else if(receipt.status==="conflict"){
@@ -358,7 +382,13 @@
     return rows.map(t=>`<label class="personal-task"><input type="checkbox" data-task-id="${esc(t.id)}" data-revision="${esc(t.revision)}" ${t.done?"checked":""} ${readOnlyPreview()?"disabled":""}>
       <span title="${esc(t.title)}">${esc(t.title)}</span>${t.due?`<time class="${!t.done&&t.due<today?"late":""}" datetime="${esc(t.due)}">${t.due<today&&!t.done?"逾期 · ":""}${esc(short(t.due))}</time>`:""}</label>`).join("");
   }
-  const taskWrites=new Set();
+  const taskWrites=new Set(),taskIntents=new Map(),reviewWrites=new Set(),reviewIntents=new Map();
+  function retryableWrite(intents,key,payload){
+    const previous=intents.get(key),signature=JSON.stringify(payload);
+    if(previous?.signature===signature)return previous.op;
+    const op={...payload,opId:crypto.randomUUID()};
+    intents.set(key,{signature,op});return op;
+  }
   function paintTaskList(){
     const list=document.querySelector("#dialog .task-list[data-tasks]");
     if(!list)return;
@@ -378,11 +408,21 @@
       if(!Number.isInteger(op.expectedRevision)||op.expectedRevision<1)throw Error("缺少待办版本，请重新核对后操作。");
       let saved;
       try{
-        saved=await w.api("/api/tasks",{...op,opId:crypto.randomUUID()});
+        const intent=op.opId?op:retryableWrite(taskIntents,id,op);
+        saved=await w.api("/api/tasks",intent);
+        taskIntents.delete(id);
       }catch(error){
         if(box)box.checked=!done;
         try{await w.reload();paintTaskList();}catch{}
-        w.toast(error.message);return;
+        if(error.status===409){
+          taskIntents.delete(id);
+          const current=stationItems.lookup(w.state(),"tasks",id);
+          w.toast(error.message+(current?" 当前待办"+(current.done?"已完成。":"未完成。"):""));
+        }else{
+          const retry=op.opId?op:taskIntents.get(id)?.op;
+          w.toast("待办回执未确认。"+error.message,retry?{label:"重试",action:()=>writeTask(retry)}:undefined);
+        }
+        return;
       }
       let label=op.action==="undo"?"已撤销":done?"待办已完成":"已恢复待办";
       try{await w.reload();}
@@ -411,10 +451,15 @@
   // Drafts are window-local and never enter wiki search, storage or the URL.
   const taskDraft={title:"",due:""},freshNote={title:""};
   const noteEdits=new Map(),noteOps=new Map(),noteWrites=new Set();
+  const focusTasks=new Map(),focusRecords=new Map();
+  let pendingFocusTask;
+  // The single focus row has a monotonically increasing revision. Reserve a note ID per completed revision.
+  const focusNoteId=rev=>"note:671baeed-86d7-5399-9692-"+rev.toString(16).padStart(12,"0");
   const composingFields=new WeakSet();
   document.addEventListener("compositionstart",e=>composingFields.add(e.target));
   document.addEventListener("compositionend",e=>composingFields.delete(e.target));
-  async function sharedNotebook(snapshot){
+  async function sharedNotebook(snapshot,task){
+    if(readOnlyPreview())return;
     if(!snapshot){
       const current=window.Work.modalRequest();
       try{snapshot=await window.Work.api("/api/workspace/show",{});}
@@ -426,17 +471,20 @@
     let session=focus?.text?JSON.parse(focus.text):{until:0,duration:1500,focusCount:0,finished:false};
     const notes=rows.filter(r=>r.id.startsWith("note:") && r.text!=null).reverse();
     window.Work.modal("随手记与专注",'<form class="task-form" id="shared-note"><label>随手记<input required maxlength="240" name="title"></label><button class="v-button">保存</button></form><div id="shared-list" class="task-list"></div>'+
-      '<h3>专注</h3><p id="shared-clock"></p><button class="v-button" id="shared-timer"></button><p id="shared-feedback" role="status"></p>');
+      '<h3>专注</h3><p id="shared-clock"></p><button class="v-button" id="shared-timer"></button> <button class="v-button" id="focus-record" hidden>保存本轮记录</button><p id="shared-feedback" role="status"></p>',{push:!!task});
     const form=document.querySelector("#shared-note"),list=document.querySelector("#shared-list"),feedback=document.querySelector("#shared-feedback");
-    const timer=document.querySelector("#shared-timer"),out=document.querySelector("#shared-clock");
+    const timer=document.querySelector("#shared-timer"),out=document.querySelector("#shared-clock"),record=document.querySelector("#focus-record");
     const dirty=new Set();
     let saving=0,polling=false,ticks=0;
     function updateClock(){
       const remaining=session.until-Date.now();
-      out.textContent=remaining>0?new Date(remaining).toISOString().slice(14,19):session.until>0||session.finished?"已结束":"待开始";
-      timer.textContent=remaining>0?"结束专注":"开始 25 分钟";
+      const linked=focusTasks.get(focus?.rev)||(!session.until&&!session.finished?task:null);
+      const phase=remaining>0?new Date(remaining).toISOString().slice(14,19):session.until>0?"时间已到":session.finished?"本轮已结束":"待开始";
+      out.textContent=(linked?linked.title+" · ":"")+phase;
+      timer.textContent=session.until>0?(remaining>0?"结束专注":"完成本轮"):"开始 25 分钟";
+      record.hidden=!session.finished||!focus?.rev||focusRecords.get(focus.rev)?.saved===true||notes.some(n=>n.id===focusNoteId(focus.rev));
     }
-    async function save(button,id,value,rev,onSaved){
+    async function save(button,id,value,rev,onSaved,onAdopt){
       if(button.disabled||noteWrites.has(id))return;
       const text=JSON.stringify(value),last=noteOps.get(id);
       const op=last?.itemId===id && last.text===text && last.baseRev===rev ? last :
@@ -445,20 +493,34 @@
       try{
         const result=await window.Work.api("/api/workspace/apply",op);
         if(result.status==="applied"){
-          onSaved(result.current);noteOps.delete(id);feedback.textContent="已存本机。";
+          const unchanged=onSaved(result.current);noteOps.delete(id);
+          feedback.textContent=unchanged===false?"先前修改已存本机，当前输入仍是草稿。":"已存本机。";
           if(!form.isConnected)window.Work.toast("记录已存本机。");
         }else if(result.status==="conflict"){
           feedback.textContent="另一端已修改，保留了你的输入。";
-          if(form.isConnected&&result.current?.text&&id!=="focus"){
-            const latest=JSON.parse(result.current.text);
-            const excerpt=document.createElement("p"),accept=document.createElement("button");
-            excerpt.textContent="当前版本 · "+latest.title+(latest.done?"（已完成）":"");
+          if(id==="focus"&&result.current?.text){
+            focus=result.current;session=JSON.parse(focus.text);noteOps.delete(id);updateClock();
+            feedback.textContent="专注状态已被另一端修改，请核对当前计时。";
+          }else if(form.isConnected&&onAdopt){
+            const latest=result.current?.text?JSON.parse(result.current.text):null;
+            const excerpt=document.createElement("p"),accept=document.createElement("button"),copy=document.createElement("button");
+            excerpt.textContent="本机核对 "+new Date().toLocaleTimeString()+" · 当前版本 "+(latest?latest.title+(latest.done?"（已完成）":""):"已移除");
             accept.textContent="放弃草稿，保留当前版本";accept.className="v-button";
             accept.onclick=()=>{
               noteEdits.delete(id);noteOps.delete(id);
               sharedNotebook().catch(()=>window.Work.toast("无法读取最新内容，请重试。"));
             };
-            feedback.append(excerpt,accept);
+            copy.textContent="复制我的草稿";copy.className="v-button";
+            copy.onclick=async()=>{
+              const input=button.parentElement.querySelector('[aria-label="记录内容"]');
+              try{await navigator.clipboard.writeText(input.value);}
+              catch{input.focus();input.select();window.Work.toast("已选中草稿，可以复制。");}
+            };
+            feedback.append(excerpt,copy,accept);
+            if(latest){
+              const adopt=document.createElement("button");adopt.className="v-button";adopt.textContent="采用我的修改";
+              adopt.onclick=()=>onAdopt(result.current);feedback.append(adopt);
+            }
           }
         }else feedback.textContent="未能保存，请核对内容。";
       }catch(e){feedback.textContent="未能保存，可保留输入重试。";}
@@ -480,8 +542,13 @@
         if(value.title)save(button,row.id,value,edit?.rev??row.rev,current=>{
           row=current;n=JSON.parse(current.text);
           const latest=noteEdits.get(row.id);
-          if(latest?.title.trim()===n.title&&latest.done===n.done){noteEdits.delete(row.id);dirty.delete(line);}
+          if(latest===edit){noteEdits.delete(row.id);dirty.delete(line);}
           else if(latest)latest.rev=row.rev;
+          return latest===edit;
+        },current=>{
+          row=current;n=JSON.parse(current.text);
+          noteEdits.set(row.id,{title:field.value,done:check.checked,rev:current.rev});
+          button.click();
         });
       };
       line.oninput=()=>{
@@ -495,15 +562,16 @@
     const input=form.elements.title;
     input.value=freshNote.title;
     if(input.value)dirty.add(form);
-    form.oninput=()=>{dirty.add(form);freshNote.title=input.value;};
+    form.oninput=()=>{dirty.add(form);freshNote.edit=(freshNote.edit||0)+1;freshNote.title=input.value;};
     form.onsubmit=e=>{
       e.preventDefault();
       const field=form.elements.title,title=field.value.trim();
       if(!title||composingFields.has(field))return;
+      const edit=freshNote.edit;
       freshNote.id??="note:"+crypto.randomUUID();
       save(form.querySelector("button"),freshNote.id,{title,done:false,due:"",focusDay:""},0,current=>{
         freshNote.id=null;
-        const unchanged=freshNote.title.trim()===title;
+        const unchanged=freshNote.edit===edit;
         if(unchanged)freshNote.title="";
         const active=document.querySelector("#shared-note input");
         if(active&&unchanged&&active.value.trim()===title&&!composingFields.has(active))active.value="";
@@ -511,18 +579,43 @@
         if(!list.children.length)list.textContent="";
         showNote(current,true);
         if(unchanged)dirty.delete(form);
+        return unchanged;
       });
     };
     if(!notes.length)list.textContent="尚无随手记。";
     notes.forEach(row=>showNote(row));
-    timer.onclick=()=>save(timer,"focus",{until:session.until>Date.now()?0:Date.now()+1500000,duration:1500,focusCount:session.focusCount+(session.until>0&&session.until<=Date.now()?1:0),finished:false},focus?.rev||0,current=>{
-      focus=current;session=JSON.parse(current.text);updateClock();
-    });
+    timer.onclick=()=>{
+      const rev=focus?.rev||0,ending=session.until>0;
+      const pending=noteOps.get("focus");
+      if(pending?.baseRev!==rev)pendingFocusTask=ending?focusTasks.get(rev):task;
+      const value=pending?.baseRev===rev?JSON.parse(pending.text):{until:ending?0:Date.now()+1500000,duration:ending?session.duration:1500,
+        focusCount:session.focusCount+(ending&&session.until<=Date.now()?1:0),finished:ending};
+      const linked=pendingFocusTask;
+      save(timer,"focus",value,rev,current=>{
+        if(linked)focusTasks.set(current.rev,linked);
+        focus=current;session=JSON.parse(current.text);updateClock();
+      });
+    };
+    record.onclick=()=>{
+      const rev=focus?.rev;
+      if(!rev||!session.finished)return;
+      const linked=focusTasks.get(rev);
+      if(!focusRecords.has(rev))focusRecords.set(rev,{id:focusNoteId(rev),day:window.Work.state().today});
+      const receipt=focusRecords.get(rev);
+      const value={title:linked?"专注记录 · "+linked.title:"专注记录",done:false,due:"",focusDay:receipt.day};
+      if(linked)Object.assign(value,{itemId:linked.id,itemDomain:"tasks",itemTitle:linked.title});
+      save(record,receipt.id,value,0,current=>{
+        receipt.saved=true;if(!list.children.length)list.textContent="";
+        showNote(current,true);updateClock();
+      });
+    };
+    if(task)timer.focus({preventScroll:true});
     updateClock();
     const previous=JSON.stringify(rows.map(r=>[r.id,r.rev]));
     const busy=()=>saving || dirty.size || form.contains(document.activeElement) || list.contains(document.activeElement) || document.activeElement===timer;
-    const interval=setInterval(async()=>{
-      if(!form.isConnected){clearInterval(interval);return;}
+    let interval;
+    async function tick(){
+      if(!form.isConnected){clearInterval(interval);interval=null;return;}
       updateClock();
       if(++ticks%15 || polling || busy() || document.hidden)return;
       polling=true;
@@ -531,7 +624,9 @@
         if(form.isConnected && !busy() && JSON.stringify(next.entries.map(r=>[r.id,r.rev]))!==previous)await sharedNotebook(next);
       }catch(e){if(form.isConnected)feedback.textContent="暂时无法刷新，稍后重试。";}
       finally{polling=false;}
-    },1000);
+    }
+    form.addEventListener('resume',()=>{updateClock();if(!interval)interval=setInterval(tick,1000);});
+    interval=setInterval(tick,1000);
   }
   function manageTasks(){
     window.Work.modal("个人待办",`<form id="taskForm" class="task-form"><label for="taskTitle">事项名称</label>
@@ -552,7 +647,7 @@
     };
     paintTaskList();
     form.elements.taskTitle.value=taskDraft.title;form.elements.taskDue.value=taskDraft.due;
-    form.oninput=()=>{taskDraft.title=form.elements.taskTitle.value;taskDraft.due=form.elements.taskDue.value;};
+    form.oninput=()=>{taskDraft.edit=(taskDraft.edit||0)+1;taskDraft.title=form.elements.taskTitle.value;taskDraft.due=form.elements.taskDue.value;};
   }
   function dailyLearning(s,showCenter=false){
     const daily=s.desktopDaily||{};
@@ -614,6 +709,12 @@
       const image=new Image();image.alt="";image.draggable=false;image.src=soundWave();this.append(image);
     }
   });
+  function memberDeadline(s,day,clock){
+    if(day<s.today)return null;
+    return (s.activities||[]).filter(a=>a.id&&a.category==="成员提交截止"&&a.date&&a.date>=day&&
+      !a.archived&&!a.until&&!cancelled(a)&&a.wikiReview?.status!=="pending"&&!/(待核|待确认|待定|待复核|已归档|已结束|已过期|草案)/.test(a.status||"")&&
+      (a.date!==day||!a.time||a.time>=clock)).sort((a,b)=>(a.date+(a.time||"23:59")).localeCompare(b.date+(b.time||"23:59")))[0];
+  }
   function heroContent(s,m){
     const {day,actual,next,current,pending,scheduled}=m;
     if(next){
@@ -626,7 +727,11 @@
       return {attrs:action("event",recordKey(first,s.events)),label:actual&&first.end&&first.end<=m.clock?"今日课程已结束":"当天安排",title:first.title,meta:clockRange(first)||"时间待核",symbol:"time"};
     }
     const task=pending.find(t=>actual||t.due===day);
+    const deadline=memberDeadline(s,day,actual?m.clock:"00:00");
     const label=actual?"今天暂无排课":"当天暂无排课";
+    if(!readOnlyPreview()&&deadline&&(actual||deadline.date===day)&&(!task?.due||deadline.date<=task.due))
+      return {attrs:action("record",deadline.id)+' data-domain="activities"',label:label+"　·　成员提交截止",title:deadline.title,
+        meta:[deadline.date,deadline.time,"截止"].filter(Boolean).join(" "),symbol:"time"};
     if(task)return {attrs:action("record",task.id)+' data-domain="tasks"',label:label+"　·　待办事项",title:task.title,meta:task.due?task.due+" 截止":"未设截止日期",symbol:"time"};
     return {attrs:'data-act="go" data-page="study"',label,title:"继续学习",meta:"打开学习中心",symbol:"book"};
   }
@@ -690,12 +795,14 @@
   function continueReading(s){
     const daily=s.desktopDaily||{},docs=new Map(s.docs.map(d=>[d.path,d]));
     const seen=new Set(),rows=[];
-    const push=(path,title,caption)=>{
+    const push=(path,title,caption,resume=false)=>{
       if(!path||seen.has(path)||rows.length>=2)return;
       seen.add(path);
-      rows.push(`<button class="today-book" data-act="doc" data-path="${esc(path)}">
+      rows.push(`<button class="today-book" data-act="doc" data-path="${esc(path)}"${resume?" data-resume":""}>
         <i>${icon(rows.length?"source":"sea")}</i><span><b>${esc(title)}</b><small>${esc(caption)}</small></span>${icon("open")}</button>`);
     };
+    const recent=docs.get(window.Work.readingPath());
+    if(recent)push(recent.path,recent.title,"回到上次阅读位置",true);
     if(daily.reviewStatus!=="unavailable")for(const card of daily.study||[]){
       if(card.sourceAvailable??docs.has(card.source))push(card.source,card.title,docs.get(card.source)?.title||"学习资料");
     }
@@ -705,14 +812,20 @@
     }
     return rows.join("")||`<button class="today-book" data-act="go" data-page="knowledge"><i>${icon("book")}</i><span><b>浏览知识库</b><small>查找课程和学习资料</small></span>${icon("open")}</button>`;
   }
+  function refreshReading(s){
+    const block=document.querySelector('.today-reading .today-books');
+    if(block)block.innerHTML=continueReading(s);
+  }
   function todayTasks(s,pending){
     const tasks=s.tasks||[],complete=tasks.length-pending.length;
-    const top=pending.concat(tasks.filter(t=>t.done)).slice(0,3);
+    const deadline=!readOnlyPreview()&&memberDeadline(s,s.today,clockAt(s));
+    const top=pending.concat(tasks.filter(t=>t.done)).slice(0,deadline?2:3);
+    const member=deadline?`<button class="today-row" ${action("record",deadline.id)} data-domain="activities"><span><b>${esc(deadline.title)}</b><small>成员提交截止 · ${esc([deadline.date,deadline.time].filter(Boolean).join(" "))}</small></span>${icon("chevron")}</button>`:"";
     if(readOnlyPreview())return `<div class="today-heading"><h2>待办事项 <small>只读</small></h2></div>
       <div class="today-checks">${taskRows(top,s.today)||empty("暂无待办事项。")}</div>`;
     return `<div class="today-heading"><h2><button ${action("tasks","")} title="管理个人待办">待办事项</button> <small>${complete} / ${tasks.length}</small></h2>
       <button class="today-add" aria-label="新增待办" ${action("newTask","")}>${icon("plus")}</button></div>
-      <div class="today-checks">${taskRows(top,s.today)||empty("暂无待办事项。")}</div>`;
+      <div class="today-checks">${member}${taskRows(top,s.today)||(!deadline?empty("暂无待办事项。"):"")}</div>`;
   }
   function home(s){
     const day=ui.day||s.today,first=monday(day),m=dayModel(s,day),h=heroContent(s,m);
@@ -733,7 +846,7 @@
           <span class="today-hero-text">${heroText(h)}</span><span class="today-open">${icon("open")}</span></button>
         <section class="today-tasks">${todayTasks(s,m.pending)}</section>
         <section class="today-agenda">${agenda(s,m)}</section>
-        <section class="today-reading"><div class="today-heading"><h2>继续学习</h2><button data-act="go" data-page="study">全部 ${icon("chevron")}</button></div>${continueReading(s)}</section>
+        <section class="today-reading"><div class="today-heading"><h2>继续学习</h2><button data-act="go" data-page="study">全部 ${icon("chevron")}</button></div><div class="today-books">${continueReading(s)}</div></section>
       </div>
       ${dailyLearning(s,true)}
       <div class="today-extra">
@@ -743,7 +856,7 @@
             <span><b>${esc(featured.name)}</b><small>${esc(featured.next||featured.phase)}</small></span>${icon("open")}</button>
             ${mainChat?`<button class="v-link" data-act="continue" data-id="${esc(featured.id)}">${mainChat.issue?"重新绑定":"继续主要对话"} ↗</button>`:""}`:empty("暂无进行中的项目。")}
           </section>
-          <section><div class="today-heading"><h2>最近学习记录</h2><button ${action("sharedNotebook","")}>随手记与专注 ${icon("open")}</button></div>
+          <section><div class="today-heading"><h2>最近学习记录</h2>${readOnlyPreview()?"":`<button ${action("sharedNotebook","")}>随手记与专注 ${icon("open")}</button>`}</div>
             ${recentLearning(s)||empty("暂无近期学习记录。")}</section>
         </div>
         <div>${recentChanges(s)}<section><h2>协会与课程提醒</h2>${weeklyReminders(s,m.clock)}</section>
@@ -831,7 +944,7 @@
         (r.scope.length?'<details><summary>范围与要求</summary><ul>'+r.scope.map(x=>'<li>'+esc(x)+'</li>').join("")+'</ul></details>':'')+
         '<div class="v-sources">'+docLink("Wiki 来源",r.source)+(r.detailSource?docLink("范围底稿",r.detailSource):"")+
         (r.templateUrl?'<a class="v-link" target="_blank" rel="noopener noreferrer" href="'+esc(r.templateUrl)+'">老师原模板 ↗</a>':"")+'</div>'+
-        '<button class="v-button" '+action("finalReview",r.id)+' aria-pressed="'+Boolean(r.reviewed)+'">'+(r.reviewed?"已复习 · 撤销":"标记已复习")+'</button></article>';
+        (readOnlyPreview()?'<p>'+(r.reviewed?'已复习':'尚未标记复习')+'</p>':'<button class="v-button" '+action("finalReview",r.id)+' aria-pressed="'+Boolean(r.reviewed)+'">'+(r.reviewed?"已复习 · 撤销":"标记已复习")+'</button>')+'</article>';
     });
     return '<section class="v-section" data-scope="exam">'+heading("期末复习 · 全科")+'<p class="v-note">'+esc(note)+'</p><div class="v-subjects">'+
       (cards.join("")||empty(review?.reviewedOn?"这份期末清单没有活跃科目。":"暂未读到有效期末清单。"))+'</div></section>';
@@ -897,7 +1010,7 @@
   }
   function knowledge(s){
     return `<div class="v-root">${pageTitle("知识库与同步",`本机索引 ${s.docs.length} 篇 · 待整理 ${s.inbox.length} 项`)}
-      <section class="v-card v-index"><div><h2>my-wiki</h2><small>F:\\my-wiki</small></div><div><a class="v-button" href="/api/wiki-export" download="知行工作站-完整笔记.zxwiki">导出手机离线全文</a><a class="v-button" href="/api/wiki-image-pack" download="知行工作站-Wiki配图.zip">导出离线配图</a>${docLink("打开知识库索引","wiki/index.md")}<button class="v-button" data-act="project" data-id="wiki">Git 与项目状态 ${arrow}</button></div></section>
+      <section class="v-card v-index"><div><h2>本地知识库</h2></div><div><a class="v-button" href="/api/wiki-export" download="知行工作站-完整笔记.zxwiki">导出手机离线全文</a><a class="v-button" href="/api/wiki-image-pack" download="知行工作站-Wiki配图.zip">导出离线配图</a>${docLink("打开知识库索引","wiki/index.md")}<button class="v-button" data-act="project" data-id="wiki">Git 与项目状态 ${arrow}</button></div></section>
       ${(s.issues||[]).map(i=>`<p class="v-note v-note-warn">${esc(i)}</p>`).join("")}
       ${s.inbox.length?`<details class="v-card v-inbox"><summary>待整理（${s.inbox.length}）</summary><ul>${s.inbox.map(i=>`<li>${esc(i)}</li>`).join("")}</ul></details>`:""}
       <label class="v-search">${icon("search")}<input id="viewSearch" value="${esc(ui.query)}" placeholder="搜索标题、路径或笔记全文" aria-label="搜索笔记"></label>
@@ -929,12 +1042,12 @@
     if(btn.disabled||taskDraft.saving||composingFields.has(form.elements.taskTitle))return;
     taskDraft.saving=true;btn.disabled=true;
     try{
-      const title=form.querySelector("#taskTitle").value.trim(),due=form.querySelector("#taskDue").value;
+      const title=form.querySelector("#taskTitle").value.trim(),due=form.querySelector("#taskDue").value,edit=taskDraft.edit;
       const key=JSON.stringify([title,due]);
       if(taskDraft.key!==key){taskDraft.key=key;taskDraft.ident=crypto.randomUUID();}
       const res=await window.Work.api("/api/tasks",{action:"add",id:taskDraft.ident,title,due});
       taskDraft.key=null;
-      if(taskDraft.title.trim()===title&&taskDraft.due===due){
+      if(taskDraft.edit===edit){
         taskDraft.title="";taskDraft.due="";
         const active=document.querySelector("#taskForm");
         if(active&&!composingFields.has(active.elements.taskTitle))active.reset();
@@ -997,17 +1110,34 @@
     const s=window.Work.state();
     if(name==="change"){const c=stationItems.changes(s).find(row=>String(row.seq)===id);if(c){window.Work.inbox.readOne(s,c);window.Work.render();changeDetail(c,s);}return;}
     if(name==="sharedNotebook"){try{await sharedNotebook();}catch(e){window.Work.toast("个人记录暂时不可用");}return;}
+    if(name==="taskFocus"&&!readOnlyPreview()){
+      const task=stationItems.lookup(s,"tasks",id);
+      if(task)try{await sharedNotebook(null,{id:task.id,title:task.title});}catch{window.Work.toast("专注状态暂不可用。");}
+      return;
+    }
     if(name==="finalReview"){
+      if(readOnlyPreview())return;
+      const subject=s.finalsReview?.subjects.find(x=>x.id===id);
+      if(!subject||!Number.isInteger(subject.reviewRev))return;
+      const term=s.finalsReview.term,key=term+"/"+id;
+      if(reviewWrites.has(key))return;
+      const op=retryableWrite(reviewIntents,key,{term,id,baseRev:subject.reviewRev,reviewed:button.getAttribute("aria-pressed")!=="true"});
+      reviewWrites.add(key);
       button.disabled=true;
       try{
-        await window.Work.api("/api/finals/review",{term:s.finalsReview.term,id,baseRev:s.finalsReview.subjects.find(x=>x.id===id).reviewRev,reviewed:button.getAttribute("aria-pressed")!=="true"});
+        await window.Work.api("/api/finals/review",op);
+        reviewIntents.delete(key);
         await window.Work.reload();
-      }catch(error){button.disabled=false;window.Work.toast(error.message);}
+      }catch(error){
+        if(error.status===409){reviewIntents.delete(key);try{await window.Work.reload();}catch{}}
+        window.Work.toast(error.message);
+      }finally{reviewWrites.delete(key);button.disabled=false;}
       return;
     }
     if(name==="readChanges"){window.Work.inbox.readAll(s);window.Work.render();return;}
     if(name==="allChanges"){window.Work.modal("最近变化",'<div class="desk-changes">'+changeList(stationItems.changes(s))+'</div>');return;}
     if(name==="record"||name==="editRecord"){
+      if(name==="editRecord"&&readOnlyPreview())return;
       const domain=button.dataset.domain,item=stationItems.lookup(s,domain,id);
       if(item){if(name==="editRecord")editItem(domain,item);else openRecord(domain,item,s);}return;
     }
@@ -1061,5 +1191,5 @@
     selectDay(window.Work.state(),to,false);
     document.querySelector(".today-week [aria-pressed=true]")?.focus({preventScroll:true});
   });
-  window.Views = {refreshCourse,eventDetails,openRecord,sharedNotebook,manageTasks,locateCourse,diary:()=>"",home,calendar,mountCalendar,study,club,knowledge,refreshSearch,resumeSearch,traceChart};
+  window.Views = {refreshReading,refreshCourse,eventDetails,openRecord,sharedNotebook,manageTasks,locateCourse,diary:()=>"",home,calendar,mountCalendar,study,club,knowledge,refreshSearch,resumeSearch,traceChart};
 })();

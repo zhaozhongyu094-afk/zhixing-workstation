@@ -10,21 +10,30 @@ final class WorkspaceSync {
     static final String SPACE="workspace";
     static final class Bridge {
         private final DiaryBook book;private final Runnable wake;private final Context context;
-        Bridge(Context c,Runnable wake){context=c;book=DiarySync.workspace(c);this.wake=wake;}
+        Bridge(Context c,Runnable wake){this(c,DiarySync.workspace(c),wake);}
+        Bridge(Context c,DiaryBook book,Runnable wake){context=c;this.book=book;this.wake=wake;}
         @JavascriptInterface public String read(){
-            try{return book.view(SPACE).toString();}catch(Exception e){return "{}";}
+            try{return (enabled(context)?book.view(SPACE):DiaryBook.empty(SPACE)).toString();}catch(Exception e){return "{}";}
         }
         @JavascriptInterface public String uuid(){return UUID.randomUUID().toString();}
         @JavascriptInterface public boolean save(String id,String text,int rev){
-            try{enqueue(book,id,text,rev);wake.run();return true;}catch(Exception e){return false;}
+            return saveOnce(id,text,rev,UUID.randomUUID().toString());
+        }
+        @JavascriptInterface public boolean saveOnce(String id,String text,int rev,String opId){
+            if(!enabled(context))return false;
+            try{enqueue(book,id,text,rev,opId);wake.run();return true;}catch(Exception e){return false;}
         }
         @JavascriptInterface public boolean resolve(String id,boolean keep,int rev){
+            if(!enabled(context))return false;
             try{book.resolve(SPACE,"work.set",id,keep,rev);if(id.equals("focus"))context.getSharedPreferences("work-focus-outbox",0).edit().remove("pending").commit();wake.run();return true;}catch(Exception e){return false;}
         }
     }
     static void enqueue(DiaryBook book,String id,String text,int rev)throws Exception{
+        enqueue(book,id,text,rev,UUID.randomUUID().toString());
+    }
+    static void enqueue(DiaryBook book,String id,String text,int rev,String opId)throws Exception{
         book.enqueue(new JSONObject().put("schemaVersion",1).put("date",SPACE).put("type","work.set")
-            .put("opId",UUID.randomUUID().toString()).put("itemId",id).put("baseRev",rev)
+            .put("opId",opId).put("itemId",id).put("baseRev",rev)
             .put("text",text==null||text.equals("null")?JSONObject.NULL:text));
     }
     static void round(Context c,DeviceAccess device)throws Exception{

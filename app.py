@@ -261,8 +261,12 @@ class Handler(BaseHTTPRequestHandler):
                     import uuid
                     item="review:"+data["term"]+"/"+data["id"]
                     result=WORKSPACE.apply(dict(date="workspace",schemaVersion=1,type="work.set",itemId=item,
-                        opId=str(uuid.uuid4()),baseRev=data.get("baseRev"),text=json.dumps(data["reviewed"])))
-                    if result["status"]!="applied":return self.reply(409,{"error":"复习状态已变化，请刷新后核对。"})
+                        opId=data["opId"] if "opId" in data else str(uuid.uuid4()),baseRev=data.get("baseRev"),text=json.dumps(data["reviewed"])))
+                    if result.get("reason")=="opId-reused":
+                        return self.reply(409,{"error":"本次操作与原请求不一致，请刷新后核对。"})
+                    if result["status"]=="conflict":
+                        return self.reply(409,{"error":"复习状态已变化，请刷新后核对。","current":result["current"],"currentRev":result["currentRev"]})
+                    if result["status"]!="applied":return self.reply(400,{"error":"复习操作无效或科目已停用，请刷新后核对。"})
                     if WORK_SYNC:WORK_SYNC.wake.set()
                     mobile_sync.wake_publisher.set()
                 return self.reply(200,{"ok":True})

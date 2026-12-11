@@ -151,6 +151,44 @@ public class DashboardSyncTest {
         assertFalse(StationSync.feature(StationSync.cachedDashboard(context),"images"));
         assertFalse(StationSync.feature(null,"workspace"));
     }
+    @Test public void grantRemovalGatesCachedWorkspaceAndCloudImagesAtUse()throws Exception{
+        packet.put("features",new JSONObject().put("workspace",true).put("images",true));
+        StationSync.dashboard(context,(q,n)->sealed(packet),key,()->true);
+        final String[] stored={null};
+        DiaryBook book=new DiaryBook(new DiaryBook.Storage(){
+            public String read(){return stored[0];}
+            public void save(String value){stored[0]=value;}
+        },true);
+        WorkspaceSync.Bridge bridge=new WorkspaceSync.Bridge(context,book,()->{});
+        String id="note:42",op=java.util.UUID.randomUUID().toString();
+        assertTrue(bridge.saveOnce(id,"合成共享笔记",0,op));
+        assertTrue(bridge.read().contains("合成共享笔记"));
+        String local="wiki/local.png",shared="wiki/shared.png";
+        WikiImages images=new WikiImages(context);
+        images.importPack(new ByteArrayInputStream(WikiImagesTest.pack(local,1,new byte[]{1})));
+        WikiImages.cloud(context).importPack(new ByteArrayInputStream(WikiImagesTest.pack(shared,1,new byte[]{2})));
+        assertTrue(images.has(shared));
+        String before=stored[0];
+        packet.put("features",new JSONObject());
+        StationSync.dashboard(context,(q,n)->sealed(packet),key,()->true);
+        assertEquals(0,new JSONObject(bridge.read()).getJSONArray("entries").length());
+        assertFalse(bridge.save(id,"未授权",1));
+        assertFalse(bridge.saveOnce(id,"未授权",1,op));
+        assertFalse(bridge.resolve(id,false,1));
+        assertEquals(before,stored[0]);
+        assertFalse(images.has(shared));
+        assertEquals(404,images.open(shared).getStatusCode());
+        assertTrue(images.has(local));
+        packet.put("features",new JSONObject().put("workspace",true).put("images",true));
+        StationSync.dashboard(context,(q,n)->sealed(packet),key,()->true);
+        assertTrue(bridge.read().contains("合成共享笔记"));
+        assertTrue(images.has(shared));
+        DeviceAccess.prefs(context).edit().putString("state","revoked").commit();
+        assertEquals(0,new JSONObject(bridge.read()).getJSONArray("entries").length());
+        assertFalse(bridge.saveOnce(id,"未授权",1,op));
+        assertFalse(images.has(shared));
+        assertEquals(before,stored[0]);
+    }
     @Test public void damagedOrNonBooleanFeaturesCannotEnableWorkspace()throws Exception{
         packet.put("features",new JSONObject().put("workspace","true"));
         StationSync.dashboard(context,(q,n)->sealed(packet),key,()->true);

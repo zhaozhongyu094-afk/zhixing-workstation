@@ -591,7 +591,7 @@
     });
     let value;
     try {value=await response.json();} catch {throw Error('本机服务没有返回有效数据，请重试。');}
-    if (!response.ok) throw Error(value.error || '本机服务读取失败。');
+    if (!response.ok) throw Object.assign(Error(value.error || '本机服务读取失败。'),{status:response.status});
     return value;
   }
   function toast(message, option) {
@@ -625,42 +625,184 @@
   // Keep the original, inert DOM nodes only for the life of a reading/search drill-down.
   // This preserves selection, query ordering and scroll without adding private text to URLs.
   const trail=[];
-  let origin, keyboard=false;
+  let origin, originOffset, originNeighbors=[], dialogFocus, lastReading, keyboard=false;
   document.addEventListener('keydown',()=>keyboard=true,true);
   document.addEventListener('pointerdown',()=>keyboard=false,true);
+  document.addEventListener('focusin',e=>{if(el('dialogBody').contains(e.target))dialogFocus=e.target;});
   const focusItem=node=>node?.isConnected && node.focus({preventScroll:true});
-  function modal(title,html) {
+  const wideCourse=matchMedia('(min-width:1180px)');
+  let courseMotion=null, exitingCourse=false, composingCourse=false;
+  function stopCourseMotion(){
+    if(courseMotion)courseMotion.cancel();
+    courseMotion=null;exitingCourse=false;
+  }
+  function movingCourse(dlg,opening,from,onEnd){
+    stopCourseMotion();
+    const narrow=matchMedia('(max-width:620px)').matches;
+    const away=narrow?'translateY('+(dlg.offsetHeight+20)+'px)':'translateX('+(dlg.offsetWidth+20)+'px)';
+    const animation=dlg.animate([{transform:from||(opening?away:'none')},{transform:opening?'none':away}],
+      {duration:opening?320:180,easing:'cubic-bezier(.23,1,.32,1)',fill:'both'});
+    courseMotion=animation;exitingCourse=!opening;
+    animation.finished.then(()=>{
+      if(courseMotion!==animation)return;
+      stopCourseMotion();if(onEnd)onEnd();
+    },()=>{});
+  }
+  function syncDialogMode(){
+    const dlg=el('dialog');
+    const docked=wideCourse.matches && Boolean(dlg.querySelector('.course-detail'));
+    if(dlg.open && dlg.matches(':modal')!==docked)return;
+    const focused=dlg.contains(document.activeElement)?document.activeElement:null;
+    const top=dlg.scrollTop;
+    if(dlg.open)dlg.close();
+    if(docked)dlg.show();else dlg.showModal();
+    focusItem(focused);dlg.scrollTop=top;
+  }
+  function reconcileCourseMode(){
+    const dlg=el('dialog');
+    if(!dlg.open || !dlg.querySelector('.course-detail') || composingCourse)return;
+    if(exitingCourse){close();return;}
+    stopCourseMotion();syncDialogMode();
+  }
+  wideCourse.addEventListener('change',reconcileCourseMode);
+  window.addEventListener('stationglasschange',reconcileCourseMode);
+  document.addEventListener('compositionstart',e=>{if(e.target.id==='courseMemo')composingCourse=true;});
+  document.addEventListener('compositionend',()=>{
+    if(composingCourse){composingCourse=false;queueMicrotask(reconcileCourseMode);}
+  });
+  const catalogHas=path=>state?.docs?.some(d=>d.path===path);
+  const reading=()=>el('dialogBody').querySelector('article[data-note-path]');
+  function readingPoint(article,preferred){
+    const dlg=el('dialog'),edge=dlg.getBoundingClientRect().top;
+    const blocks=[...article.children].filter(n=>!n.matches('details'));
+    const direct=preferred&&article.contains(preferred)&&preferred.closest('.inline-link');
+    const block=direct?blocks.find(n=>n.contains(direct)):blocks.find(n=>n.getBoundingClientRect().bottom>edge);
+    if(!block)return {path:article.dataset.notePath,top:dlg.scrollTop};
+    const index=blocks.indexOf(block);
+    let heading=index;
+    while(heading>=0&&!blocks[heading].hasAttribute('data-heading'))heading--;
+    const label=blocks[heading]?.dataset.heading;
+    const links=[...article.querySelectorAll('.inline-link')];
+    return {path:article.dataset.notePath,heading:label,occurrence:label?blocks.slice(0,heading).filter(n=>n.dataset.heading===label).length:0,
+      index:index-heading-1,top:dlg.scrollTop,offset:block.getBoundingClientRect().top-edge,
+      link:direct?{path:direct.dataset.path,fragment:direct.dataset.fragment,
+        occurrence:links.slice(0,links.indexOf(direct)).filter(n=>n.dataset.path===direct.dataset.path&&n.dataset.fragment===direct.dataset.fragment).length,
+        offset:direct.getBoundingClientRect().top-edge}:null};
+  }
+  function rememberReading(preferred){
+    const article=reading();
+    if(!article||!catalogHas(article.dataset.notePath))return null;
+    const point=readingPoint(article,preferred);
+    lastReading=point;
+    return point;
+  }
+  function restoreReading(article,point){
+    const dlg=el('dialog');
+    dlg.scrollTop=point.top;
+    if(point.index==null)return;
+    const blocks=[...article.children].filter(n=>!n.matches('details'));
+    const heading=point.heading?blocks.filter(n=>n.dataset.heading===point.heading)[point.occurrence]:null;
+    if(point.heading&&!heading)return;
+    const link=point.link&&[...article.querySelectorAll('.inline-link')].filter(n=>n.dataset.path===point.link.path&&n.dataset.fragment===point.link.fragment)[point.link.occurrence];
+    const node=link||blocks[blocks.indexOf(heading)+1+point.index]||heading;
+    if(node)dlg.scrollTop+=node.getBoundingClientRect().top-dlg.getBoundingClientRect().top-(link?point.link.offset:point.offset);
+    return link||heading;
+  }
+  function controlKey(node){
+    const data=node.dataset;
+    if(data.recordId)return '[data-record-id="'+CSS.escape(data.recordId)+'"]';
+    if(data.path)return '[data-path="'+CSS.escape(data.path)+'"]';
+    if(node.id)return '#'+CSS.escape(node.id);
+    if(data.viewAction&&data.viewId!=null)return '[data-view-action="'+CSS.escape(data.viewAction)+'"][data-view-id="'+CSS.escape(data.viewId)+'"]';
+    if(data.act&&data.id)return '[data-act="'+CSS.escape(data.act)+'"][data-id="'+CSS.escape(data.id)+'"]';
+    return '';
+  }
+  function originControl(){
+    if(!origin || origin.isConnected)return origin;
+    const main=el('main'),selector=controlKey(origin);
+    if(selector){
+      const found=[...main.querySelectorAll(selector)];
+      if(found.length)return found.find(b=>b.className===origin.className)||found[0];
+      for(const key of originNeighbors){const neighbor=main.querySelector(key);if(neighbor)return neighbor;}
+    }
+    return main;
+  }
+  function modal(title,html,{push=false}={}) {
     modalSerial++;
     const dlg=el('dialog'),body=el('dialogBody'),wasOpen=dlg.open;
-    if(!wasOpen){
+    const wasCourse=Boolean(body.querySelector('.course-detail')),reversing=wasCourse && exitingCourse;
+    const from=reversing?getComputedStyle(dlg).transform:null;
+    const mainTrigger=el('main').contains(document.activeElement);
+    const readerPoint=wasOpen?rememberReading(document.activeElement):null;
+    if(!wasOpen || (wasCourse && mainTrigger && !push)){
       trail.length=0;origin=document.activeElement;
+      originOffset=el('main').contains(origin)?origin.getBoundingClientRect().top:null;
+      originNeighbors=[];
+      if(originOffset!=null&&controlKey(origin)){
+        const peers=[...el('main').querySelectorAll('button,a')].filter(n=>n.className===origin.className&&controlKey(n));
+        const i=peers.indexOf(origin);
+        if(i>=0)originNeighbors=[peers[i+1],peers[i-1]].filter(Boolean).map(controlKey);
+      }
       dlg.toggleAttribute('data-animate',!keyboard);
     }else{
-      const reader=body.querySelector('article[data-note-path]');
-      if(body.querySelector('#commandField') || reader && html.includes('data-note-path=')){
-        trail.push({nodes:Array.from(body.childNodes),top:dlg.scrollTop,focus:document.activeElement,
+      if(push || body.querySelector('#commandField')){
+        trail.push({nodes:readerPoint?null:Array.from(body.childNodes),top:dlg.scrollTop,focus:readerPoint?null:body.contains(document.activeElement)?document.activeElement:dialogFocus,
+          point:readerPoint,
           list:el('commandList')?.scrollTop||0});
         if(trail.length>16)trail.shift();
       }
     }
     el('dialogBack').hidden=trail.length===0;
+    dialogFocus=null;
     body.innerHTML='<h2 id="dialogTitle">'+esc(title)+'</h2>'+html;
-    if(!wasOpen)dlg.showModal();
-    else focusItem(dlg.querySelector('.dialogClose'));
+    if(el('dialogSearch'))el('dialogSearch').hidden=!!el('commandField');
+    const course=Boolean(body.querySelector('.course-detail'));
+    stopCourseMotion();
+    syncDialogMode();
+    if(wasOpen)focusItem(dlg.querySelector('.dialogClose'));
+    if(course && (!wasCourse || reversing) && !keyboard && stationGlass.motion() && dlg.animate){
+      movingCourse(dlg,true,from);
+    }
     dlg.scrollTop=0;
   }
-  function back(){
+  async function back(){
     if(!trail.length){close();return;}
-    modalSerial++;
-    const previous=trail.pop();
-    el('dialogBody').replaceChildren(...previous.nodes);
+    rememberReading();
+    const serial=++modalSerial,previous=trail.pop(),body=el('dialogBody');
+    stopCourseMotion();
+    if(previous.point){
+      try{
+        const result=await readDocument(previous.point.path);
+        if(serial!==modalSerial)return;
+        body.innerHTML='<h2 id="dialogTitle">'+esc(result.title)+'</h2>'+readerBody(result);
+      }catch{
+        if(serial!==modalSerial)return;
+        await back();toast('这份资料已不可用。');return;
+      }
+    }else body.replaceChildren(...previous.nodes);
+    syncDialogMode();
+    dialogFocus=null;
     el('dialogBack').hidden=trail.length===0;
+    if(el('dialogSearch'))el('dialogSearch').hidden=!!el('commandField');
     el('dialog').scrollTop=previous.top;
+    const anchor=previous.point&&restoreReading(reading(),previous.point);
     if(el('commandList'))el('commandList').scrollTop=previous.list;
-    focusItem(previous.focus);
+    window.Views?.refreshCourse?.(state);
+    focusItem(anchor|| (previous.focus?.isConnected?previous.focus:el('dialog').querySelector('.dialogClose')));
     if(el('commandField'))el('commandField').dispatchEvent(new Event('resume'));
+    el('shared-note')?.dispatchEvent(new Event('resume'));
+  }
+  function dismissCourse(){
+    if(trail.length){back();return;}
+    const dlg=el('dialog');
+    if(!dlg.open || !dlg.querySelector('.course-detail') || keyboard || !stationGlass.motion() || !dlg.animate){close();return;}
+    if(exitingCourse)return;
+    modalSerial++;
+    movingCourse(dlg,false,getComputedStyle(dlg).transform,close);
   }
   function close() {
+    rememberReading();
+    stopCourseMotion();composingCourse=false;
     modalSerial++;
     const dlg=el('dialog');
     trail.length=0;
@@ -670,7 +812,11 @@
         document.body.append(notice);
         if(showing && !notice.matches(':popover-open'))notice.showPopover();
       }
-      dlg.close();focusItem(origin);origin=null;
+      dlg.close();
+      if(page()==='home'&&lastReading)window.Views.refreshReading?.(state);
+      const target=originControl();
+      if(originOffset!=null&&target&&target!==el('main'))window.scrollBy(0,target.getBoundingClientRect().top-originOffset);
+      focusItem(target);origin=null;dialogFocus=null;
     }
     el('dialogBody').replaceChildren();el('dialogBack').hidden=true;
   }
@@ -759,6 +905,17 @@
     el('menu').setAttribute('aria-expanded','false');
     if (key===page()) render(); else location.hash=key;
   }
+  async function reconcileCatalog(){
+    if(lastReading&&!catalogHas(lastReading.path))lastReading=null;
+    for(let i=trail.length-1;i>=0;i--)if(trail[i].point&&!catalogHas(trail[i].point.path))trail.splice(i,1);
+    render();
+    if(reading()&&!catalogHas(reading().dataset.notePath)){
+      el('dialogBody').replaceChildren();
+      await back();toast('这份资料已不可用。');
+    }
+    if(el('dialog').open)el('dialogBack').hidden=trail.length===0;
+    el('commandField')?.dispatchEvent(new Event('catalogchange'));
+  }
   async function reload(force=false) {
     const serial=++reloadSerial;
     const next=await api(force?'/api/refresh':'/api/state',force?{}:undefined);
@@ -766,22 +923,44 @@
       // Use the desktop projection for every screen. The publisher consumes its own snapshot.
       state=next.desktopDaily ? {...next,projects:next.desktopDaily.projects,activities:next.desktopDaily.activities} : next;
       inbox.observe(state);
-      render();
+      await reconcileCatalog();
       window.Views?.refreshCourse?.(state);
     }
     return state;
   }
 
-  async function doc(path,fragment) {
+  async function readDocument(path){
+    if(!catalogHas(path))throw Error('这份资料已不可用，请返回目录重新定位。');
+    const catalog=state.docs;
+    let result;
+    try{result=await api('/api/document?path='+encodeURIComponent(path));}
+    catch(error){
+      if(catalog===state.docs&&[400,403,404,410].includes(error.status)){
+        state.docs=state.docs.filter(d=>d.path!==path);
+        await reconcileCatalog();
+        throw Error('这份资料已不可用，请返回目录重新定位。');
+      }
+      throw error;
+    }
+    if(result.path!==path||!catalogHas(path))throw Error('这份资料已不可用，请返回目录重新定位。');
+    return result;
+  }
+  function readerBody(result){
+    return '<div class="note-tools"><span>'+icon('file')+esc(result.path)+'</span><a class="base-button" href="'+esc(result.obsidian)+'">'+icon('external')+'在 Obsidian 打开</a></div><article class="noteReader" data-note-path="'+esc(result.path)+'">'+stationNotes.render(result.body,state.docs,result.path,true,result.title)+'</article>';
+  }
+  async function doc(path,fragment,resume=false) {
+    path=String(path??'').replaceAll('\\','/').replace(/^\.\//,'');
     const active=el("dialogBody").querySelector("article[data-note-path]");
     if(el("dialog").open && active?.dataset.notePath===path && fragment){stationNotes.jump(active,fragment);return;}
     const serial=++modalSerial;
     let result;
-    try {result=await api('/api/document?path='+encodeURIComponent(path));}
+    try {result=await readDocument(path);}
     catch(error){if(serial!==modalSerial)return;throw error;}
     if (serial!==modalSerial) return;
-    modal(result.title,'<div class="note-tools"><span>'+icon('file')+esc(result.path)+'</span><a class="base-button" href="'+esc(result.obsidian)+'">'+icon('external')+'在 Obsidian 打开</a></div><article class="noteReader" data-note-path="'+esc(result.path)+'">'+stationNotes.render(result.body,state.docs,result.path,true,result.title)+'</article>');
+    const bookmark=resume&&lastReading?.path===path?lastReading:null;
+    modal(result.title,readerBody(result),{push:true});
     if(fragment)stationNotes.jump(el("dialogBody").querySelector(".noteReader"),fragment);
+    else if(bookmark)restoreReading(reading(),bookmark);
   }
   function source(id) {
     const ref=state.sources[id];
@@ -833,7 +1012,7 @@
       '<small>本机来源暂不可用'+(title?' · '+esc(title):'')+'</small>';
     return '<div class="daily-source">'+(w?.updatedOn?'<small>依据更新于 '+esc(w.updatedOn)+'</small>':'')+link+'</div>';
   }
-  window.Work={esc,icon,dailyStamp,dailySource,modal,modalRequest,close,back,doc,source,go,render,api,reload,toast,inbox,state:()=>state,project:id=>window.Projects.open(id)};
+  window.Work={esc,icon,dailyStamp,dailySource,modal,modalRequest,close,back,doc,source,go,render,api,reload,toast,inbox,state:()=>state,readingPath:()=>lastReading?.path,project:id=>window.Projects.open(id)};
   let deviceRequest=0;
   function deviceShell(body){
     return '<div class="device-settings"><p class="device-guide">在手机「设备」中申请授权，再在此核对两端的验证码。</p>'+body+
@@ -843,14 +1022,14 @@
     const rows=Array.isArray(state.devices)?state.devices:[];
     const groups=[['pending','等待确认'],['active','已授权'],['revoked','已撤销']];
     const last=state.lastPublished?String(state.lastPublished).slice(0,16).replace('T',' '):'尚无发布成功记录';
-    return '<p class="device-publisher">发布端 · '+esc(state.publisher||'此电脑')+'</p><p class="device-publisher">上次成功上传 · '+esc(last)+'</p>'+
+    return '<p class="device-publisher">发布端 · '+esc(state.publisher||'此电脑')+'</p><p class="device-publisher">上次成功上传 · '+esc(last)+'</p><p>已授权设备可读取电脑发布的共享资料。手机接收时间暂无回执。</p>'+
       (state.publishError?'<p role="status" class="edit-status">'+esc(state.publishError)+'</p>':'')+groups.map(([key,title])=>{
       const list=rows.filter(d=>d.state===key);
       if(!list.length)return '';
       return '<section><h3>'+title+'</h3>'+list.map(d=>{
         const button=key==='pending'?'<button type="button" class="base-button solid" data-act="device-confirm" data-id="'+esc(d.id)+'">核对并授权</button>'
           :key==='active'?'<button type="button" class="base-button" data-act="device-confirm" data-id="'+esc(d.id)+'">撤销授权</button>':'';
-        return '<article class="device-row"><div><strong>'+esc(d.name||'安卓设备')+'</strong>'+
+        return '<article class="device-row"><div><strong>'+esc(d.name||'安卓设备')+'</strong><small>设备编号尾号 · '+esc(d.id.slice(-8))+'</small>'+
           (key==='pending'?'<p>验证码 <b class="device-code">'+esc(d.code)+'</b></p>':'')+
           (d.created?'<small>'+esc(String(d.created).slice(0,16).replace('T',' '))+'</small>':'')+'</div>'+button+'</article>';
       }).join('')+'</section>';
@@ -870,21 +1049,27 @@
     }
   }
   function confirmDevice(button){
-    const d=(deviceState?.devices||[]).find(x=>x.id===button.dataset.id);if(!d)return;
+    const d=(deviceState?.devices||[]).find(x=>x.id===button.dataset.id);if(!d||!['pending','active'].includes(d.state))return;
     const approve=d.state==='pending';
-    modal(approve?'核对设备验证码':'撤销设备授权','<div class="device-settings"><h3>'+esc(d.name||'安卓设备')+'</h3>'+
+    modal(approve?'核对设备验证码':'撤销设备授权','<div class="device-settings"><h3>'+esc(d.name||'安卓设备')+'</h3><p>设备编号尾号 · '+esc(d.id.slice(-8))+'</p>'+
       (approve?'<p>确认下面的验证码与这部手机屏幕上的一致。</p><p class="device-code strong">'+esc(d.code)+'</p>':'<p>同步服务将拒绝新请求。新版手机收到撤销状态后会隐藏受限资料。离线文件仍留在设备上，个人本地记录保留。</p>')+
-      '<div class="device-tools"><button class="base-button" data-act="phone">返回</button><button class="base-button solid" data-act="device-apply" data-op="'+(approve?'approve':'revoke')+'" data-id="'+esc(d.id)+'">'+(approve?'验证码一致，授权':'确认撤销')+'</button></div></div>');
+      '<div class="device-tools"><button class="base-button" data-act="back">取消</button><button class="base-button solid" data-act="device-apply" data-op="'+(approve?'approve':'revoke')+'" data-id="'+esc(d.id)+'">'+(approve?'验证码一致，授权':'确认撤销')+'</button></div></div>',{push:true});
   }
   const actions={
     phone:phonePanel,
     'device-confirm':confirmDevice,
     'device-apply':async button=>{
+      if(button.disabled)return;
       button.disabled=true;
-      try{await api('/api/devices',{action:button.dataset.op,id:button.dataset.id});if(button.isConnected)await phonePanel();}
+      try{
+        const state=await api('/api/devices',{action:button.dataset.op,id:button.dataset.id});
+        if(!button.isConnected)return;
+        await back();deviceState=state;
+        modal('设备与同步',deviceShell(deviceRows(state)));
+      }
       finally{button.disabled=false;}
     },
-    close,back,doc:b=>doc(b.dataset.path,b.dataset.fragment),source:b=>source(b.dataset.id),go:b=>go(b.dataset.page),
+    close:dismissCourse,back,doc:b=>doc(b.dataset.path,b.dataset.fragment,b.hasAttribute('data-resume')),source:b=>source(b.dataset.id),go:b=>go(b.dataset.page),
     project:b=>window.Projects.open(b.dataset.id),continue:b=>window.Projects.continue(b.dataset.id),
     manage:b=>window.Projects.manage(b.dataset.id),start:b=>window.Projects.start(b.dataset.id),
     'open-source':b=>api('/api/open',{target:b.dataset.id}).then(()=>toast('已请求打开本机原件。'))
@@ -966,7 +1151,7 @@
     const dlg=el('dialog');
     el('dialogBack').onclick=back;
     dlg.addEventListener('cancel',e=>{if(e.cancelable){e.preventDefault();back();}else close();});
-    dlg.addEventListener('click',e=>{if(e.target===dlg){const r=dlg.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)close();}});
+    dlg.addEventListener('click',e=>{if(e.target===dlg){const r=dlg.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dismissCourse();}});
     window.addEventListener('hashchange',navigate);
     render();
     try{await reload();}catch(err){el('main').innerHTML='<p>暂时无法读取工作站。'+esc(err.message)+' 请在侧栏选择刷新数据。</p>';}

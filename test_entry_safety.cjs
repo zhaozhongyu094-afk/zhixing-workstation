@@ -64,6 +64,33 @@ test("session drafts, operation retries and late project results", async t => {
   await date.fill("2024-01-03");
   assert.equal(await text.inputValue(),"乙");
   assert.equal(await page.evaluate(()=>localStorage.length+sessionStorage.length),0);
+  assert.equal(await page.evaluate(()=>stationDiary.hasDrafts()),true);
+  await page.evaluate(()=>{
+    api.show=async day=>({date:day,cards:[{id:"step",title:day+" 建议",action:"合成建议",doneWhen:"合成验收",rev:0,done:false}],entries:[]});
+  });
+  await page.clock.setFixedTime(new Date("2026-12-11T15:59:00Z"));
+  await date.fill("2026-12-10");
+  await text.fill("十号草稿");
+  await page.clock.setFixedTime(new Date("2026-12-11T16:01:00Z"));
+  await page.evaluate(()=>stationDiaryUpdated());
+  assert.equal(await date.inputValue(),"2026-12-10");
+  assert.equal(await text.inputValue(),"十号草稿");
+  await page.getByRole("button",{name:"回到今天"}).click();
+  assert.equal(await date.inputValue(),"2026-12-12");
+  await page.getByText("2026-12-12 建议",{exact:true}).waitFor();
+  assert.equal(await page.getByText("2026-12-10 建议",{exact:true}).count(),0);
+  assert.equal(await text.inputValue(),"");
+  await date.fill("2026-12-10");
+  assert.equal(await text.inputValue(),"十号草稿");
+  await page.evaluate(()=>{
+    api.apply=async()=>({status:"conflict",current:{text:"另一端原文"},currentRev:3});
+    Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:async text=>window.copied=text}});
+  });
+  await save.click();
+  await page.getByText("当前版本 · 另一端原文").waitFor();
+  await page.getByRole("button",{name:"复制草稿"}).click();
+  assert.equal(await page.evaluate(()=>window.copied),"十号草稿");
+  assert.equal(await text.inputValue(),"十号草稿");
 
   await page.evaluate(()=>{
     const projects=["a","b"].map(id=>({id,name:id,path:id,git:{ref:"local",sha:"ab",remoteKey:"r"},chats:[]}));

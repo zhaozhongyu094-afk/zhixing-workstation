@@ -13,6 +13,7 @@ test('global search guards composition, stale queries, nested reading and readon
   const errors=[],queries=[],posts=[],root=path.resolve(__dirname,'static');
   p.on('pageerror',e=>errors.push(e.message));
   let readonly=false;
+  const bodies=new Map(),unreadable=new Set();
   const today='2026-12-11';
   const docs=Array.from({length:19},(_,i)=>({path:'wiki/'+i+'/练习.md',title:'练习',updated:today}));
   const data={today,checked:today+'T08:20:00+08:00',semester:'2026-09-07',periodTimes:[],
@@ -36,7 +37,8 @@ test('global search guards composition, stale queries, nested reading and readon
     if(api==='/api/workspace/show')return reply({entries:[{id:'note:10',text:JSON.stringify({title:'本机备忘'})}]});
     if(api==='/api/document'){
       const file=url.searchParams.get('path');
-      return reply({path:file,title:'阅读练习',obsidian:'about:blank',body:'正文 '+file+'\n\n[第二篇](../1/练习.md)'});
+      if(unreadable.has(file))return r.fulfill({status:404,json:{error:'文件已不可用。'}});
+      return reply({path:file,title:'阅读练习',obsidian:'about:blank',body:bodies.get(file)||'正文 '+file+'\n\n[第二篇](../1/练习.md)'});
     }
     const file=path.resolve(root,api==='/'?'index.html':api.slice(1));
     if(!file.startsWith(root+path.sep)||!fs.existsSync(file))return r.abort();
@@ -66,11 +68,70 @@ test('global search guards composition, stale queries, nested reading and readon
   assert.equal(await p.locator('article[data-note-path]').getAttribute('data-note-path'),docs[13].path);
   await p.evaluate(()=>window.Work.doc('wiki/1/练习.md'));
   await p.keyboard.press('Escape');
+  await p.waitForFunction(path=>document.querySelector('article[data-note-path]')?.dataset.notePath===path,docs[13].path);
   assert.equal(await p.locator('article[data-note-path]').getAttribute('data-note-path'),docs[13].path);
   await p.keyboard.press('Escape');assert.equal(await field.inputValue(),'练习');
   assert.equal(await row.getAttribute('aria-selected'),'true');
   assert.ok(await p.locator('#commandList').evaluate(e=>e.scrollTop>0));
   await p.keyboard.press('Escape');assert.equal(await p.locator('dialog[open]').count(),0);
+
+  // Search is reachable by keyboard in a dock and by pointer in a modal. Both return to the original editing node.
+  await p.evaluate(()=>Views.eventDetails(Work.state().events[0]));
+  const memo=p.locator('#courseMemo');
+  await memo.fill('还在编辑课程草稿');await memo.evaluate(e=>e.setSelectionRange(1,5,'backward'));
+  await p.click('#theme');
+  await p.waitForFunction(()=>document.documentElement.dataset.theme==='light');
+  assert.deepEqual(await memo.evaluate(e=>[e===document.activeElement,e.selectionStart,e.selectionEnd,e.selectionDirection]),[true,1,5,'backward']);
+  await p.keyboard.press('Control+k');await field.waitFor();await field.fill('不存在的词');
+  await p.keyboard.press('Escape');
+  assert.deepEqual(await memo.evaluate(e=>[e.value,e===document.activeElement,e.selectionStart,e.selectionEnd]),['还在编辑课程草稿',true,1,5]);
+  await p.setViewportSize({width:1000,height:750});await p.waitForSelector('#dialog:modal');
+  await p.click('#dialogSearch');await field.waitFor();await p.click('.dialogClose');
+  assert.equal(await p.locator('#courseMemo').inputValue(),'还在编辑课程草稿');
+  await p.keyboard.press('Escape');await p.setViewportSize({width:1366,height:768});
+
+  // The ninth result, the original paragraph link and its viewport offset survive article revisions and reflow.
+  const ninth=docs[8].path,second=docs[1].path;
+  const paragraphs=Array.from({length:28},(_,i)=>'第 '+i+' 段内容。 '.repeat(7)).join('\n\n');
+  const article='## 原理\n\n'+paragraphs+'\n\n## 例题\n\n[进入下一篇](../1/练习.md)\n\n'+paragraphs;
+  bodies.set(ninth,article);
+  await p.click('#globalSearch');await field.fill('练习');
+  const result=p.locator('[data-result-key="docs:'+ninth+'"]');
+  await result.click();await p.waitForSelector('article[data-note-path]');
+  const link=p.getByRole('button',{name:'进入下一篇'});
+  await link.evaluate(e=>e.scrollIntoView({block:'center'}));
+  const offset=()=>link.evaluate(e=>e.getBoundingClientRect().top-document.querySelector('dialog').getBoundingClientRect().top);
+  const before=await offset();await link.click();
+  await p.waitForFunction(path=>document.querySelector('article[data-note-path]')?.dataset.notePath===path,second);
+  bodies.set(ninth,'## 新增的前言\n\n'+paragraphs+'\n\n'+article);
+  await p.setViewportSize({width:950,height:800});await p.keyboard.press('Escape');
+  await link.waitFor();
+  assert.ok(Math.abs(await offset()-before)<=2);
+  assert.equal(await link.evaluate(e=>e===document.activeElement),true);
+  assert.equal(await p.locator('article [data-heading="新增的前言"]').count(),1);
+  await p.keyboard.press('Escape');assert.equal(await field.inputValue(),'练习');
+  assert.equal(await result.getAttribute('aria-selected'),'true');
+  await p.keyboard.press('Escape');
+  const resume=p.locator('.today-book[data-resume]');
+  assert.equal(await resume.getAttribute('data-path'),ninth);
+  await resume.click();await link.waitFor();
+  assert.ok(await p.locator('dialog').evaluate(e=>e.scrollTop>500));
+
+  // Remove a document during reading, while on its sibling, and only on the file server.
+  await link.click();await p.waitForFunction(path=>document.querySelector('article[data-note-path]')?.dataset.notePath===path,second);
+  data.docs=docs.filter(d=>d.path!==ninth);
+  await p.evaluate(()=>Work.reload());await p.keyboard.press('Escape');
+  assert.equal(await p.locator('article[data-note-path]').count(),0);
+  await p.click('#globalSearch');await field.fill('练习');assert.equal(await result.count(),0);
+  await p.locator('[data-result-key="docs:'+second+'"]').click();
+  await p.waitForSelector('article[data-note-path]');
+  data.docs=data.docs.filter(d=>d.path!==second);await p.evaluate(()=>Work.reload());
+  await field.waitFor();assert.equal(await p.locator('[data-result-key="docs:'+second+'"]').count(),0);
+  await p.keyboard.press('Escape');data.docs=docs;await p.evaluate(()=>Work.reload());
+  await p.evaluate(path=>Work.doc(path),ninth);await link.click();
+  await p.waitForFunction(path=>document.querySelector('article[data-note-path]')?.dataset.notePath===path,second);
+  unreadable.add(ninth);await p.keyboard.press('Escape');await p.waitForSelector('dialog[open]',{state:'hidden'});
+  assert.equal(await p.locator('article[data-note-path]').count(),0);
   readonly=true;posts.length=0;await p.reload();
   await p.waitForSelector('.today-hero');
   assert.equal(await p.locator('#quick').isVisible(),false);

@@ -16,8 +16,8 @@ import release_updates as updates
 def publish(exe,apk,channel=updates.CHANNEL,build=updates.BUILD,version=updates.VERSION):
     import subprocess
     # Verify the metadata of the actual APK, including the signer, before signing the release manifest.
-    sdk=Path(os.environ.get("ANDROID_HOME","E:/DevEnvironment/SDKs/Android"))/"build-tools/35.0.0"
-    java=Path(os.environ.get("JAVA_HOME","C:/Program Files/Java/jdk-17"))/"bin/java.exe"
+    sdk=Path(os.getenv("ANDROID_HOME") or os.getenv("ANDROID_SDK_ROOT") or Path(os.environ["LOCALAPPDATA"])/"Android/Sdk")/"build-tools/35.0.0"
+    java=Path(os.environ["JAVA_HOME"])/"bin/java.exe" if os.getenv("JAVA_HOME") else "java"
     with tempfile.TemporaryDirectory() as tmp:
         staged=Path(tmp)/"package.apk";shutil.copyfile(apk,staged)
         details=subprocess.check_output([sdk/"aapt.exe","dump","badging",staged]).splitlines()[0].decode("utf8")

@@ -37,7 +37,10 @@ final class WikiImages {
         return p.endsWith(".webp")?"image/webp":null;
     }
     @JavascriptInterface public synchronized boolean has(String path){
-        if(DeviceAccess.restricted(context))return false;
+        if(DeviceAccess.restricted(context) || (cloud==null && !StationSync.feature(StationSync.cachedDashboard(context),"images"))){
+            paths=null;
+            return false;
+        }
         if(cloud!=null && cloud.has(path))return true;
         if(paths==null || observed!=archive.lastModified()){
             observed=archive.lastModified();

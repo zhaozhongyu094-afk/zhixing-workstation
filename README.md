@@ -2,9 +2,15 @@
 
 个人学习工作站，包含 Windows 桌面端、安卓离线客户端、课表与 Wiki 阅读、随手记、日记及设备同步。首个 GitHub 版本基线为 **2.3.4（build 30）**。
 
+## 2.4.0-beta.1 双端界面
+
+本分支为 **2.4.0-beta.1（build 31）**，包含首页课程透镜、导航边缘折射、按压反馈和弹窗调整。Windows 在页面底部选择「玻璃效果」，安卓在右上角「更多操作」中选择。完整、轻量、静态三档分别保存在各自设备上。
+
+[桌面首页](plans/glass-2.4/desktop.png) · [安卓首页](plans/glass-2.4/android.png) · [交互说明、测试结果与待验证项](plans/glass-2.4.md)
+
 ## 安装与版本记录
 
-Windows EXE 和原签名安卓 APK 见 [v2.3.4 Release](https://github.com/zhaozhongyu094-afk/zhixing-workstation/releases/tag/v2.3.4)。本轮导航、文字折射与输入保护的改动记录在[交互优化计划与验收](plans/2.3.4交互优化计划单.md)。功能入口和安装步骤见[使用说明](使用说明.md)。
+已发布的 Windows EXE 和原签名安卓 APK 见 [v2.3.4 Release](https://github.com/zhaozhongyu094-afk/zhixing-workstation/releases/tag/v2.3.4)。2.3.4 的导航、文字折射与输入保护记录在[交互优化计划与验收](plans/2.3.4交互优化计划单.md)。功能入口和安装步骤见[使用说明](使用说明.md)。
 
 ## 本地开发
 

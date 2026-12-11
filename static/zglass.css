@@ -127,6 +127,9 @@ html[data-glass="static"] #nav .glass-cursor{box-shadow:inset 0 0 0 1px #6da6b2}
 }
 @keyframes desk-sheet-in{from{opacity:0;transform:translateY(7px) scale(.985)}}
 @keyframes desk-veil-in{from{opacity:0}}
+html[data-glass-motion="off"] :is(#menu,#refresh,.base-button,.dialogClose,.journal-open,.v-button,.v-pills button,.pj-btn,.pj-more){
+  transition:none;
+}
 html[data-glass-motion="off"] :is(#refresh,.base-button,.dialogClose,.journal-open):active:not(:disabled,:focus-visible){
   scale:none;transition:none;
 }

@@ -18,6 +18,16 @@ html[data-glass="light"]{
   --glass-gleam:radial-gradient(ellipse 62% 95% at var(--glass-x,22%) var(--glass-y,0%),
     #ffffffb0 0%,#e8ffff40 48%,transparent 84%);
 }
+/* A second specular lobe falls on the rim opposite the contact point. */
+@supports (mask-composite:exclude){
+html[data-glass="full"] :is(#nav .glass-face,.dock-lens)::after{
+  content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;padding:1.5px;
+  background:radial-gradient(ellipse at calc(100% - var(--glass-x,25%)) calc(100% - var(--glass-y,12%)),
+    #fff 0%,#d8ffffcf 18%,transparent 60%);
+  mask:linear-gradient(black 0 0) content-box,linear-gradient(black 0 0);
+  mask-composite:exclude;
+}
+}
 [data-glass-status]:empty,[data-glass-status][hidden]{display:none}
 
 [data-glass-nav]{--glass-ink:#49382f;--glass-accent:#883b25;color:var(--glass-ink)}

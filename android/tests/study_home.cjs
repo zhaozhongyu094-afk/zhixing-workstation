@@ -20,7 +20,7 @@ function sourcePage() {
 
 async function check() {
   const html = process.argv[2] ? fs.readFileSync(process.argv[2], "utf8") : sourcePage();
-  const browser = await chromium.launch({channel:"msedge", args:["--disable-background-networking"]});
+  const browser = await chromium.launch({...(process.env.ZHIXING_TEST_BROWSER ? {executablePath:process.env.ZHIXING_TEST_BROWSER} : {channel:"msedge"}), args:["--disable-background-networking"]});
   try {
     const page = await browser.newPage({viewport:{width:390,height:810}, isMobile:true, hasTouch:true});
     const errors = [], pathsRead = [];

@@ -40,7 +40,7 @@ test("desktop daily learning cards and note navigation in an isolated browser", 
     fs.rmSync(temp,{recursive:true,force:true,maxRetries:6,retryDelay:150});
   });
   const browser = await playwright.chromium.launchPersistentContext(path.join(temp,"profile"),{
-    channel:"msedge",headless:true,viewport:{width:1280,height:800},
+    ...(process.env.ZHIXING_TEST_BROWSER ? {executablePath:process.env.ZHIXING_TEST_BROWSER} : {channel:"msedge"}),headless:true,viewport:{width:1280,height:800},
     env:{...process.env,LOCALAPPDATA:temp},args:["--disable-background-networking","--no-proxy-server"]
   });
   try {
@@ -68,6 +68,28 @@ test("desktop daily learning cards and note navigation in an isolated browser", 
     page.setDefaultTimeout(5000);
     page.on("pageerror",error=>errors.push(error.message));
     await page.goto(origin);
+    const appearance=page.locator("#glassPreference");
+    const rail=page.locator("#nav .glass-face");
+    await page.waitForSelector("#nav .glass-face.refracts",{state:"attached"});
+    await appearance.selectOption("light");
+    await page.waitForFunction(()=>!document.querySelector("#nav .refracts"));
+    assert.equal(await page.locator("html").getAttribute("data-glass"),"light");
+    await appearance.selectOption("static");
+    await page.reload();
+    await rail.waitFor({state:"attached"});
+    assert.equal(await appearance.inputValue(),"static");
+    assert.equal(await rail.evaluate(el=>getComputedStyle(el).backdropFilter),"none");
+    await appearance.selectOption("full");
+    await page.emulateMedia({reducedMotion:"reduce"});
+    await page.waitForFunction(()=>document.documentElement.dataset.glassMotion==="off");
+    await page.emulateMedia({forcedColors:"active"});
+    await page.waitForFunction(()=>document.documentElement.dataset.glass==="static");
+    assert.equal(await appearance.inputValue(),"full");
+    assert.match(await page.locator("#glassStatus").innerText(),/静态/);
+    await page.emulateMedia({forcedColors:"none",reducedMotion:"no-preference"});
+    await page.waitForSelector("#nav .glass-face.refracts",{state:"attached"});
+    assert.equal(await page.locator("#station-glass-rim").count(),1);
+    await page.evaluate(()=>window.scrollTo(0,0));
     const section = page.locator(".daily-learning");
     const article = section.locator("[data-daily-study]");
     const link = article.getByRole("button",{name:"查看来源 · 合成来源"});

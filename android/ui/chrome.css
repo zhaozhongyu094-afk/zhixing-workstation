@@ -32,6 +32,26 @@ html.sheet-open { overflow: hidden; }
 .chrome-title { pointer-events: auto; display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 8px; padding: 6px 13px; min-width: 0; }
 .chrome-title h1 { margin: 0; font-size: 1.08rem; line-height: 1.5; letter-spacing: -.02em; }
 .chrome-title small:empty { display: none; }
+/* A blurred pair of silhouettes fuses only the backplate in the five-pixel
+   gap. Text, focus outlines and interactive targets never enter the filter. */
+.glass-join{display:none}
+.chrome-actions{position:relative}
+html[data-glass=full] .chrome-actions:has(.chrome-attention:not([hidden])) .glass-join{
+  display:block;pointer-events:none;position:absolute;inset:0;
+  filter:url(#glass-join);opacity:.84;
+}
+.glass-join::before,.glass-join::after{
+  content:"";position:absolute;inset:0 49px 0 0;border-radius:99px;
+  background:linear-gradient(160deg,#eafcfd,#a5d5de);
+}
+.glass-join::after{inset:0 0 0 auto;width:44px}
+html[data-glass-motion=on]:not(.keyboard-input) .glass-join::after{
+  transition:transform 185ms var(--glass-spring);
+}
+.chrome-actions:has(.chrome-more[open],summary[data-touch-pressed]) .glass-join::after{
+  transform:translateX(-2px) scale(1.07);
+}
+.chrome-attention{position:relative}
 .chrome-actions { display: flex; align-items: center; gap: 5px; flex: none; pointer-events: auto; }
 .chrome-attention { font-size: .78rem; min-height: 36px; padding: 4px 9px; color: #694c2b; }
 .chrome-more { position: relative; }
@@ -185,6 +205,8 @@ html[data-glass=full] .dock-lens::before{
 html[data-glass=full] .dock-lens.tracking::before{opacity:1}
 nav[aria-label="工作站页面"] button[aria-pressed=true]{background:transparent;color:#073f50}
 html.touch-input nav[aria-label="工作站页面"] button[data-touch-pressed]{background:#669eab39}
+/* Cancel any in-flight transitions as soon as motion is disabled or drag resumes. */
+.dock-lens,.dock-lens::before,.glass-action,.chrome-more>summary,.chrome-attention{transition:none}
 @media(prefers-reduced-motion:no-preference){
   html[data-glass-motion=on]:not(.keyboard-input) .dock-lens:not(.tracking){
     transition:transform 235ms var(--glass-spring);

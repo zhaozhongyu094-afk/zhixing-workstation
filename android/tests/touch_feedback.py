@@ -1,4 +1,4 @@
-"""Run Chromium touch regression checks against the offline page extracted from a signed APK.
+"""Run Chromium touch regression checks against the offline page extracted from a built APK.
 
 Requires Python Playwright and Pillow, plus a Chromium browser.
 """
@@ -13,6 +13,7 @@ parser.add_argument("apk",type=Path)
 parser.add_argument("--browser",type=Path,default=Path(os.environ.get("PROGRAMFILES(X86)","C:/Program Files (x86)"))/"Microsoft/Edge/Application/msedge.exe")
 parser.add_argument("--preview",type=Path,help="Optional original 780 × 1600 PNG of the synthetic touch viewport")
 parser.add_argument("--optics-dir",type=Path,help="Save the same badge frame with and without refraction as native PNGs")
+parser.add_argument("--compare-scroll",type=Path,metavar="BASE_APK",help="Only benchmark the two offline home pages. Alternate three 20-second runs per build.")
 args=parser.parse_args()
 apk=args.apk
 with zipfile.ZipFile(apk) as z: html=z.read('assets/dashboard.html')
@@ -32,7 +33,50 @@ bridges='window.StationWiki={catalog:()=>'+json.dumps(json.dumps(docs,ensure_asc
 bridges+='window.StationNotebook={read:()=>localStorage.qaBook||'+json.dumps(json.dumps(dict(items=notes)),ensure_ascii=False)+',save:s=>{localStorage.qaBook=s;return true}};'
 with sync_playwright() as api:
  browser=api.chromium.launch(executable_path=str(args.browser),headless=True,args=['--no-proxy-server'])
- context=browser.new_context(viewport={'width':390,'height':800},device_scale_factor=2,is_mobile=True,has_touch=True)
+ def mobile():
+    return browser.new_context(viewport={'width':390,'height':800},device_scale_factor=2,is_mobile=True,has_touch=True)
+ if args.compare_scroll:
+    # rAF intervals in a simulated viewport are a comparison aid, not phone GPU telemetry.
+    with zipfile.ZipFile(args.compare_scroll) as archive:
+        baseline=archive.read('assets/dashboard.html')
+    for run in range(3):
+        for label,body in [('base',baseline),('candidate',html)]:
+            context=mobile()
+            page=context.new_page()
+            page.add_init_script(bridges)
+            page.route('**/*',lambda route:route.fulfill(content_type='text/html; charset=utf-8',body=body)
+                       if route.request.url=='https://app.invalid/' else route.abort())
+            page.clock.set_fixed_time(fixed)
+            page.goto('https://app.invalid/')
+            page.evaluate('(s)=>window.showData(s)',json.dumps(snapshot,ensure_ascii=False))
+            page.locator('.hero-record').wait_for()
+            page.wait_for_timeout(650)
+            timing=page.evaluate("""async ()=>{
+                const travel=Math.min(650,document.documentElement.scrollHeight-innerHeight);
+                if(travel<150)throw Error("Home fixture cannot scroll");
+                const gaps=[];
+                let start,previous;
+                await new Promise(resolve=>{
+                    function frame(t){
+                        if(start===undefined)start=t;
+                        if(previous!==undefined)gaps.push(t-previous);
+                        previous=t;
+                        const ms=t-start;
+                        scrollTo(0,travel*(1-Math.cos(Math.PI*ms/2000))/2);
+                        if(ms<20000)requestAnimationFrame(frame);else resolve();
+                    }
+                    requestAnimationFrame(frame);
+                });
+                gaps.sort((a,b)=>a-b);
+                return {travel,mode:document.documentElement.dataset.glass||"original",
+                    samples:gaps.length,p95_ms:+gaps[Math.ceil(gaps.length*.95)-1].toFixed(2),
+                    over_25ms:gaps.filter(x=>x>25).length};
+            }""")
+            print(run+1,label,timing,flush=True)
+            context.close()
+    browser.close()
+    raise SystemExit(0)
+ context=mobile()
  page=context.new_page();page.set_default_timeout(4200)
  errors=[];page.on("pageerror",lambda error:errors.append(str(error)))
  page.add_init_script(bridges)
@@ -87,6 +131,7 @@ with sync_playwright() as api:
  badge=page.get_by_role('button',name='有新版',exact=True)
  badge.wait_for()
  until("document.querySelector('#chrome-notice').classList.contains('optical-badge')")
+ assert css('.glass-join','pointer-events')=='none' and css('.glass-join','display')=='block'
  track=badge.locator('.badge-track')
  track.evaluate("e=>{const a=e.getAnimations()[0];a.pause();a.currentTime=650;}")
  frames()
@@ -218,6 +263,18 @@ with sync_playwright() as api:
  page.get_by_label('更多操作').tap()
  page.get_by_text('设备与同步',exact=True).wait_for(state='visible')
  assert page.locator('#chrome-more').evaluate('e=>e.open')
+ preference=page.locator('#glassPreference')
+ for tier in ['static','light','full']:
+    preference.select_option(tier)
+    frames()
+    assert page.locator('html').get_attribute('data-glass')==tier
+    assert page.locator('nav.optical-dock').count()==int(tier=='full')
+    assert page.locator('.hero-record station-lens canvas').count()==int(tier!='static')
+    if tier=='static':
+        assert css('.chrome-menu','backdrop-filter')=='none'
+        assert css('.dock-lens','transition-duration')=='0s'
+ assert page.locator('#dock-rim').count()==1
+ print('Menu, dock, course card and non-interactive joined glass passed',flush=True)
  page.keyboard.press('Escape')
  page.evaluate("window.stationChrome.nativeState('待电脑批准','待批准',true,false)")
  page.locator('#chrome-notice').tap();page.locator('#chrome-update').wait_for(state='visible');page.keyboard.press('Escape')

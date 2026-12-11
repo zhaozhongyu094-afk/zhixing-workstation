@@ -1,0 +1,911 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>今日 · 知行工作站</title><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src data:; img-src 'self' data:">
+<style>
+*{box-sizing:border-box}
+html{color-scheme:light;background:#f6f8fa;color:#172c40;font:16px/1.52 Roboto,"Microsoft YaHei",sans-serif}
+body{margin:0}main,.page-heading{max-width:650px;margin:auto;padding-left:16px;padding-right:16px;padding-inline:clamp(14px,4.5vw,28px);overflow-wrap:break-word;overflow-wrap:anywhere}
+main{padding-bottom:calc(98px + env(safe-area-inset-bottom,0px))}
+.page-heading{display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding-top:11px;padding-bottom:8px}
+h1,h2,h3,p{margin:0}h1{font-size:1.58rem;letter-spacing:-.04em}h2,h3{font-size:1.06rem;line-height:1.45}
+h2{margin:20px 0 5px}.page-heading small,.muted,.meta,.note{color:#485d70;font-size:.83rem}
+strong{font-weight:670}button,input,textarea,summary,a{font:inherit;color:inherit}
+button,summary,.calendar-add{min-height:44px;cursor:pointer}button{border:0;background:none;padding:7px 12px}
+button:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-visible,a:focus-visible{outline:2px solid #226697;outline-offset:-2px}
+.feature{padding:15px 18px;border-radius:19px;border:1px solid #c8d9e7;background:linear-gradient(115deg,#fff,#e3eef7);box-shadow:inset 0 1px white,0 4px 14px #213c5510}
+.feature .meta{font-weight:650;color:#34566f}.feature .hour{margin:3px 0;color:#193954;font:650 1.7rem/1.2 Roboto,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.035em}
+.feature strong,.priority strong{display:block;font-size:1.08rem;line-height:1.45}.feature p+p{margin-top:4px}
+.priority,.utility,.mini-search{margin:10px 0;padding:12px 15px;background:white;border:1px solid #d7e0e7;border-radius:15px}
+.section-line,.utility-actions,.week{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px}
+.section-line{justify-content:space-between}.section-line h2{margin:0}.priority strong{margin:3px 0}
+.glass-action,.week button{color:#22567b;font-size:.88rem;font-weight:630}
+.glass-action{border-radius:12px;background:#ecf2f7;padding:8px 13px}
+.primary{background:#255474;color:white}.shortcuts{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}.modes{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0 12px}.modes button{border-radius:10px;color:#355570}.modes button[aria-pressed=true]{background:#dfebf3;color:#1d435e;font-weight:650}.shortcuts button{background:transparent;text-decoration:underline;text-underline-offset:4px}
+.entry,.activity,.project,.task{padding:11px 2px;border-bottom:1px solid #d7e0e7}
+.entry{display:grid;grid-template-columns:minmax(5rem,27%) minmax(0,1fr);gap:10px}
+.clock{font-size:.92rem;color:#235677;font-weight:660;font-variant-numeric:tabular-nums}.clock small{display:block;font-size:.76rem;font-weight:450}
+.calendar-add{display:inline-flex;align-items:center;color:#235677;font-size:.82rem}
+.week{justify-content:space-between;background:white;border:1px solid #d7e0e7;border-radius:12px;gap:2px}.week button:disabled{opacity:.45}
+details>summary{padding:10px 0}.project{padding-block:0}.project>summary small{margin-left:8px;color:#526474}.project-content{padding:3px 0 12px}.project-content p+p{margin-top:5px}
+.task strong,.activity strong{display:block}.utility h3{margin-bottom:6px}.utility-actions{margin-top:7px}
+.utility textarea,.utility input:not([type=checkbox]),.mini-search input{padding:9px 10px;border:1px solid #aabac6;border-radius:10px;width:100%;min-height:44px;background:white}
+.utility textarea{min-height:84px;margin-top:8px}.utility label{display:flex;align-items:center;gap:8px;min-height:44px}.utility input[type=checkbox]{width:18px;height:18px;flex:none;accent-color:#255474}
+.timer-readout{font-size:2rem;font-weight:650;font-variant-numeric:tabular-nums}.local-item,.find-results p{border-top:1px solid #dbe2e8;margin-top:8px;padding-top:6px}.local-item span{white-space:pre-wrap}.activity+h3,h2+h3{margin-top:12px}h2+h3,.activity+h3{color:#275372;font-size:.92rem}
+nav{position:fixed;z-index:3;bottom:10px;bottom:calc(10px + env(safe-area-inset-bottom,0px));left:12px;right:12px;max-width:470px;margin:auto;padding:5px;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border-radius:30px;touch-action:pan-y}
+nav button{border-radius:22px;position:relative;z-index:2;padding:4px 0;min-width:0;min-height:47px;display:block;text-align:center;color:#415c72;font-size:.76rem;line-height:1.25}nav button[aria-pressed=true]{color:#103f63;font-weight:700}nav button>svg{display:block;margin:0 auto 3px;width:21px;height:21px}nav button>span{display:block;text-align:center}
+@media(max-width:340px){.feature{padding:11px 14px}.feature .hour{font-size:1.5rem}.glass-action{padding-inline:10px}}
+</style>
+<!-- workstation-material:css -->
+<!-- shared:timetable.css -->
+<style>.week{justify-content:flex-start;gap:0;flex-wrap:nowrap}.week [data-week=current]{padding:4px 1px;flex:1;white-space:nowrap;font-size:.85rem}.week [data-week=prev],.week [data-week=next]{font-size:1.48rem;padding:2px 8px;min-width:36px}.week .lab-toggle{border-left:1px solid #d7e0e7;padding:4px 10px;font-size:.84rem}.week .lab-toggle[aria-pressed=true]{background:#d9eee8;color:#174f43;border-radius:0 11px 11px 0}.phone-board{margin:9px 0 14px}@media(max-width:660px){.phone-board{margin-left:-10px;margin-right:-10px}}</style>
+<style>.wiki-list>button:not(.glass-action){display:block;width:100%;text-align:left;padding:10px 1px;border-bottom:1px solid #d9e2e9}.wiki-list small{display:block;color:#536b7c;overflow-wrap:break-word}.noteReader{line-height:1.75;overflow-wrap:break-word}.noteReader h3{margin:16px 0 5px}.noteReader p{margin:6px 0}.wiki-raw,.noteReader pre{white-space:pre-wrap;overflow-wrap:break-word;background:#fff;border-radius:8px;padding:8px}.noteTable{overflow-x:auto}.noteTable table{border-collapse:collapse}.noteTable td,.noteTable th{border:1px solid #dbe4eb;padding:4px 7px}.noteReader .inline-link{min-height:0;color:#22567b;padding:0;text-decoration:underline}.modes{margin-bottom:10px}</style>
+<style>
+.feature{background:#eaf2f3;border-color:#c9d9db;box-shadow:none;border-radius:17px}.feature .hour{font-size:1.95rem;color:#183e49}
+button.hero-record{display:block;width:100%;text-align:left;overflow-wrap:break-word}.hero-record .hour,.hero-record strong,.hero-record .hero-room{display:block}
+.hero-room{font-size:.91rem;color:#315365;margin-top:2px}.phone-changes{margin:12px 0 14px}.phone-changes h2{margin:0}
+.change-button{width:100%;display:flex;align-items:center;justify-content:space-between;gap:9px;border-bottom:1px solid #d8e1e6;padding:9px 1px;text-align:left;color:#243f4b}.change-button span{display:block;min-width:0}.change-button small{display:block;color:#485e6d;font-size:.79rem}.change-button b{margin-left:4px;color:#536971;font-weight:500}
+.record-link{padding:4px 0;color:#235677;font-weight:600;text-align:left;overflow-wrap:break-word}.entry .record-link,.activity .record-link,.task .record-link{min-height:36px;font-weight:675;color:#19384b}
+#itemSheet{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;background:transparent;color:#172f40;overflow:hidden}
+#itemSheet[open]{display:flex;align-items:flex-end;justify-content:center}#itemSheet:not([open]){display:none}
+#itemSheet::backdrop{background:#13263266}
+.sheet-panel{width:100%;max-width:615px;max-height:84vh;max-height:84dvh;background:#fbfdfe;border:1px solid #c5d5dc;border-radius:20px 20px 0 0;overflow-y:auto;overscroll-behavior:contain;padding:15px 18px 20px;box-shadow:0 -4px 20px #23394b20}
+.sheet-head{display:flex;gap:10px;align-items:flex-start;justify-content:space-between}.sheet-head h2{margin:7px 0 0;overflow-wrap:break-word;min-width:0}.sheet-head button{flex:none}.sheet-body{overflow-wrap:break-word}.sheet-body p{margin:5px 0}.sheet-body ul{padding-left:1.3em}.sheet-body form{display:grid;gap:6px}.sheet-body textarea{display:block;padding:9px;width:100%;min-height:58px;border-radius:9px;border:1px solid #aabcd1;color:inherit;background:white}.sheet-body h3{padding-top:12px}.sheet-body dt{font-size:.82rem;color:#475d6a}.sheet-body dd{margin:0 0 8px}
+.shortcuts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}.shortcuts button{min-width:0;text-decoration:none;background:white;border:1px solid #d7e1e6}
+@media(min-width:620px){.sheet-panel{margin-bottom:8px;border-radius:16px}}
+</style>
+<!-- phone:chrome.css -->
+<!-- shared:reader-vendor/temml.css -->
+<!-- shared:notereader.css -->
+<!-- shared:diary.css -->
+</head><body>
+<div class="chrome-edge chrome-top" aria-hidden="true"></div>
+<header class="page-heading">
+  <div class="chrome-title"><h1></h1><small id="day-label"></small></div>
+  <div class="chrome-actions">
+    <button type="button" id="chrome-notice" class="chrome-attention" aria-controls="chrome-more" hidden></button>
+    <details id="chrome-more" class="chrome-more">
+      <summary aria-label="更多操作"><span aria-hidden="true">•••</span></summary>
+      <div class="chrome-menu">
+        <p id="chrome-status"></p>
+        <a href="zhixing://refresh">立即刷新</a>
+        <a href="zhixing://class-reminders">课前提醒<small id="reminder-mode"></small></a>
+        <a href="zhixing://device">设备与同步</a>
+        <a href="zhixing://update" id="chrome-update" hidden>安装新版</a>
+      </div>
+    </details>
+  </div>
+</header>
+<a id="reminder-setup" href="zhixing://class-reminders" hidden>开启课前 20 分钟通知 ›</a>
+<main class="content-stage"><div class="page"></div></main>
+<div class="chrome-edge chrome-bottom" aria-hidden="true"></div>
+<nav aria-label="工作站页面"></nav>
+<dialog id="itemSheet" aria-labelledby="sheetTitle"><div class="sheet-panel"></div></dialog>
+<!-- shared:timetable.js -->
+<!-- shared:reader-vendor/markdown-it.min.js -->
+<!-- shared:reader-vendor/temml.min.js -->
+<!-- shared:notereader.js -->
+<!-- shared:diary.js -->
+<!-- workstation-material:js -->
+<script>
+"use strict";
+const stage=document.querySelector("main"),nav=document.querySelector("nav"),tabs=["今日","课表","项目","事项","随手记"];
+const glyphs=['<path d="m3 11 9-8 9 8v10h-6v-7H9v7H3z"/>','<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18"/>','<path d="M3 7V5h7l2 2h9v13H3z"/>','<path d="M4 17h16c-2-2-2-4-2-7a6 6 0 0 0-12 0c0 3 0 5-2 7zm6 3a2 2 0 0 0 4 0"/>'];
+glyphs.push('<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8 9h8m-8 4h8m-8 4h5"/>');
+let labsOnly=false, projectMode="项目列表";
+let main=stage.firstElementChild,data=null,tab="今日",week=null,signature="";
+const ms=86400000,ref=d=>Date.parse(d+"T00:00:00Z"),shift=(d,n)=>new Date(ref(d)+n*ms).toISOString().slice(0,10);
+const monday=d=>shift(d,-((new Date(ref(d)).getUTCDay()+6)%7));
+const china=()=>new Date(Date.now()+8*3600000).toISOString();
+const label=d=>d.slice(5).replace("-","/")+" 周"+"日一二三四五六"[new Date(ref(d)).getUTCDay()];
+function node(tag,text,parent=main,cls=""){const el=document.createElement(tag);if(text!=null)el.textContent=text;if(cls)el.className=cls;parent.appendChild(el);return el;}
+function muted(text,parent=main){return node("p",text,parent,"muted");}
+function btn(text,callback,parent){const b=node("button",text,parent);b.onclick=callback;return b;}
+let toolMode="notes";
+function choose(name,mode="notes"){
+ if(name===tab && (name!=="随手记" || toolMode===mode))return;
+ if(name==="随手记")toolMode=mode;
+ tab=name;
+ window.scrollTo(0,0);
+ render();
+
+}
+tabs.forEach((name,i)=>{const b=btn("",()=>choose(name),nav);b.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+glyphs[i]+'</svg>';node("span",name,b);});
+const sheet=document.getElementById("itemSheet"),sheetPanel=sheet.firstElementChild;
+stationGlass.dockRim(nav);
+const reduceMotion=window.matchMedia("(prefers-reduced-motion: reduce)");
+const sheetOffset="translateY(24px)";
+let detailState=null,returnFocus=null,panelMotion=null,leaving=false;
+function canMoveSheet(){
+  return !reduceMotion.matches && !document.documentElement.classList.contains("keyboard-input") && !!sheetPanel.animate;
+}
+function movePanel(from,to,duration){
+  const easing=getComputedStyle(sheetPanel).getPropertyValue("--ease-out").trim();
+  panelMotion=sheetPanel.animate([{transform:from},{transform:to}],{duration,easing,fill:"forwards"});
+  return panelMotion;
+}
+function stopPanelMotion(){
+  if(panelMotion){panelMotion.cancel();panelMotion=null;}
+}
+function finishSheet(){
+  stopPanelMotion();leaving=false;sheet.classList.remove("is-leaving");
+  if(sheet.open){sheet.close();didCloseSheet();}
+}
+window.closeStationSheet=function(animate=true){
+  if(!sheet.open)return false;
+  if(!animate || !canMoveSheet()){finishSheet();return true;}
+  if(leaving)return true;
+  const from=getComputedStyle(sheetPanel).transform;
+  stopPanelMotion();leaving=true;sheet.classList.add("is-leaving");
+  const exit=movePanel(from,sheetOffset,130);
+  exit.finished.then(()=>{if(panelMotion===exit)finishSheet();},()=>{});
+  return true;
+};
+sheet.addEventListener("cancel",event=>{event.preventDefault();window.closeStationSheet(false);});
+reduceMotion.addEventListener("change",()=>{
+  if(!reduceMotion.matches)return;
+  if(leaving)finishSheet();else stopPanelMotion();
+});
+function didCloseSheet(){
+  if(sheet.open || !detailState)return;
+  detailState=null;
+  window.stationChrome.sheetState(false);
+  flushBackground();
+  const trigger=returnFocus?.isConnected?returnFocus:equivalentTrigger(returnFocus)||nav.querySelector('[aria-pressed="true"]');
+  trigger?.focus({preventScroll:true});
+  returnFocus=null;
+}
+sheet.addEventListener("close",didCloseSheet);
+// A tap on the empty dialog surface dismisses it. All visible sheet controls live inside the panel.
+function equivalentTrigger(old){
+  const key=old?.dataset.recordId;
+  if(key){
+    return [...main.querySelectorAll("[data-record-id]")].find(b=>b.dataset.recordId===key && b.className===old.className);
+  }
+  if(old?.matches(".tt-card"))return [...main.querySelectorAll(".tt-card")].find(b=>b.getAttribute("aria-label")===old.getAttribute("aria-label"));
+  return null;
+}
+let backdropTouch=null;
+sheet.addEventListener("pointerdown",e=>{backdropTouch=e.isPrimary && e.target===sheet?[e.clientX,e.clientY]:null;});
+sheet.addEventListener("pointercancel",()=>{backdropTouch=null;});
+sheet.addEventListener("click",e=>{
+  if(e.target===sheet && backdropTouch && Math.hypot(e.clientX-backdropTouch[0],e.clientY-backdropTouch[1])<10)window.closeStationSheet();
+  backdropTouch=null;
+});
+function sheetBody(title){
+  if(!sheet.open)returnFocus=document.activeElement;
+  const opening=!sheet.open || leaving;
+  const refocus=sheetPanel.contains(document.activeElement);
+  const from=leaving?getComputedStyle(sheetPanel).transform:sheetOffset;
+  if(leaving){stopPanelMotion();leaving=false;sheet.classList.remove("is-leaving");}
+  sheetPanel.replaceChildren();
+  const head=node("div",null,sheetPanel,"sheet-head");const heading=node("h2",title,head);heading.id="sheetTitle";
+  const close=glassButton("关闭",()=>window.closeStationSheet(),head);
+  const body=node("div",null,sheetPanel,"sheet-body");
+  if(!sheet.open){window.stationChrome.sheetState(true);sheet.showModal();}
+  if(opening || refocus)close.focus({preventScroll:true});
+  if(opening && canMoveSheet()){
+    const entrance=movePanel(from,"none",200);
+    entrance.finished.then(()=>{if(panelMotion===entrance)stopPanelMotion();},()=>{});
+  }
+  sheetPanel.scrollTop=0;return body;
+}
+function itemRecord(domain,row){return {domain,id:row.id||"",title:row.title,row};}
+function updateRecordDetails(ref,r,body){
+  body.replaceChildren();
+  if(!r)muted(data?"此事项已移出当前安排，关联备注仍保存在本机。":"尚无事项快照，关联备注保存在本机。",body);
+  else{
+    const dl=node("dl",null,body);
+    function field(label,value){if(value){node("dt",label,dl);node("dd",value,dl);}}
+    field("类别",r.category||r.kind||stationItems.domains[ref.domain]);
+    if(ref.domain==="events"){
+      field("日期",r.date);field("时间",[r.start,r.end].filter(Boolean).join("–"));field("地点",r.place||"地点待核");
+      if(data){const n=data.events.indexOf(r);if(n>=0){const a=node("a","加入手机日历",body,"calendar-add");a.href=calendarHref(r,n);}}
+    }else if(ref.domain==="tasks"){field("截止",r.due||"未设日期");field("状态",r.done?"已完成":"未完成");}
+    else{field("日期",r.until?[r.date,r.until].filter(Boolean).join(" 或 "):r.date||r.timing||(r.archived?"未记录":"具体日期待定"));field("时间",r.time);field("下一步",r.next);field("周次",r.weeks);field("说明",r.note);}
+    if(ref.domain!=="tasks")field("状态",r.status);field("来源",stationItems.source(data,r));
+  }
+ }
+function showRecord(ref){
+  detailState={type:"item",ref};
+  const r=ref.id?stationItems.lookup(data,ref.domain,ref.id):ref.row;
+  const body=sheetBody(r?r.title:ref.title);
+  updateRecordDetails(ref,r,node("div",null,body,"record-details"));
+  if(!ref.id)return;
+  const notes=localTools.items.filter(n=>n.itemDomain===ref.domain&&n.itemId===ref.id);
+  node("h3","事项备注"+(notes.length?" · "+notes.length:""),body);
+  for(const n of notes){node("p",n.title,body);workControls(workspaceRows.get("note:"+n.id),body);}
+  const form=node("form",null,body),input=node("textarea",null,form);input.placeholder="记下要带的材料或要问的问题";input.setAttribute("aria-label","事项备注");input.maxLength=240;input.required=true;
+  const save=node("button","保存备注",form,"glass-action");save.type="submit";
+  const info=node("p","",form,"muted");info.setAttribute("role","status");
+  form.onsubmit=e=>{
+    e.preventDefault();const title=input.value.trim();if(!title)return;
+    if(localTools.items.length>=100){info.textContent="已有 100 条随手记，可先清理已完成项。";return;}
+    localTools.items.unshift({id:window.StationWorkspace?.uuid()||Date.now(),title,done:false,due:"",focusDay:"",itemId:ref.id,itemDomain:ref.domain,itemTitle:r?r.title:ref.title});
+    if(!persist()){localTools.items.shift();info.textContent="暂时无法写入本机，备注保留在输入框内。";return;}
+    render();showRecord(ref);
+  };
+}
+function refreshRecord(ref){
+ const box=sheetPanel.querySelector(".record-details");
+ if(!box)return;
+ const r=stationItems.lookup(data,ref.domain,ref.id),offset=sheetPanel.scrollTop;
+ const focusCalendar=document.activeElement?.matches(".calendar-add");
+ sheetPanel.querySelector("#sheetTitle").textContent=r?r.title:ref.title;
+ updateRecordDetails(ref,r,box);
+ if(focusCalendar)(box.querySelector(".calendar-add")||sheetPanel.querySelector(".sheet-head button")).focus({preventScroll:true});
+ sheetPanel.scrollTop=offset;
+}
+function calendarHref(e,index){return "zhixing://calendar/"+index+"?date="+encodeURIComponent(e.date)+"&title="+encodeURIComponent(e.title);}
+function showChange(c){
+  phoneInbox.readOne(data,c);if(tab==="今日")render();
+  detailState={type:"change",c};
+  const body=sheetBody(c.title);muted(stationItems.when(c),body);
+  const fields=stationItems.lines(c);
+  if(fields.length){const list=node("ul",null,body);fields.forEach(text=>node("li",text,list));}
+  else node("p",stationItems.summary(c),body);
+  const r=stationItems.lookup(data,c.domain,c.id),source=c.sourceLabel||(r&&stationItems.source(data,r));
+  if(source)muted("来源 · "+source,body);
+  if(r){glassButton("查看当前事项",()=>showRecord(itemRecord(c.domain,r)),body);}
+  else{muted("此项已移出当前安排。",body);
+    if(localTools.items.some(n=>n.itemId===c.id&&n.itemDomain===c.domain))glassButton("查看事项备注",()=>showRecord({domain:c.domain,id:c.id,title:c.title}),body);}
+}
+function changeButtons(rows,parent){
+  for(const c of rows){const b=btn("",()=>showChange(c),parent);b.className="change-button";const text=node("span",null,b);
+    const meta=node("small",null,text);if(phoneInbox.attention(data,c))node("em","未读",meta,"change-unread");
+    meta.appendChild(document.createTextNode(stationItems.when(c)));node("strong",c.title,text);node("span",stationItems.summary(c),text);const arrow=node("b","›",b);arrow.setAttribute("aria-hidden","true");}
+}
+function showHistory(){
+  detailState={type:"changes"};
+  const body=sheetBody("全部变化"),list=node("div",null,body);
+  const bridge=window.StationFeed,received=stationItems.changes(data),shown=new Set();
+  function append(rows){
+    const fresh=rows.filter(c=>c && c.id && Number.isSafeInteger(c.seq) && !shown.has(c.seq));
+    fresh.forEach(c=>shown.add(c.seq));changeButtons(fresh,list);return fresh.length;
+  }
+  append(received);
+  if(bridge && typeof bridge.history==="function"){
+    const more=glassButton("加载更早变化",()=>{
+      const before=shown.size?Array.from(shown).reduce((n,seq)=>Math.min(n,seq),Infinity):0;
+      try{
+        const page=JSON.parse(bridge.history(before,40));
+        if(!Array.isArray(page))throw new Error();
+        if(!append(page)||page.length<40||shown.has(1))more.hidden=true;
+      }catch(ignored){more.textContent="读取失败，点此重试";}
+    },body);
+    more.hidden=shown.has(1);
+    if(!shown.size)more.click();
+  }
+  if(!shown.size)muted("暂无已收到的变化。",body);
+}
+function changesHome(){
+  const rows=stationItems.changes(data),unread=rows.filter(c=>phoneInbox.attention(data,c));
+  const wiki=data?.wikiChanges||[];
+  if(!rows.length && !wiki.length && !(data&&data.journalReceived) && !(data&&data.journalPending))return;
+  const panel=node("section",null,main,"phone-changes"),line=node("div",null,panel,"section-line");node("h2","最近变化",line);
+  if(wiki.length){
+    const details=node("details",null,panel,"project");node("summary","Wiki 内容更新 · "+wiki.length,details);
+    for(const x of wiki){const row=node("p",x.title+" · "+x.change,details);muted(x.section+" · "+x.at,row);}
+  }
+  if(unread.length)glassButton("全部已读",()=>{phoneInbox.readAll(data);render();},line);
+  if(rows.length>2 || (data&&data.journalReceived>0))glassButton("全部变化",showHistory,line);
+  if(data && data.journalPending>0)muted("还有 "+data.journalPending+" 条变化待同步。",panel);
+  if(rows.length)changeButtons(unread.concat(rows.filter(c=>unread.indexOf(c)<0)).slice(0,2),panel);else muted("暂无事项变更。",panel);
+}
+function recordButton(domain,item,parent,cls){
+ const button=btn("",()=>showRecord(itemRecord(domain,item)),parent);
+ button.type="button";button.className=cls;if(item.id)button.dataset.recordId=domain+"/"+item.id;return button;
+}
+function eventRow(e,parent=main){
+ const row=recordButton("events",e,parent,"entry record-row");
+ const t=node("span",e.start+"–"+e.end,row,"clock");node("small",e.slot?"第 "+e.slot+"–"+(e.slot+1)+" 节":e.kind,t);
+ const body=node("span",null,row);node("strong",e.title,body);node("span",e.place||"地点待核",body,"muted");
+ if(e.status && e.status.includes("待"))node("span",e.status,body,"note");
+ (e.warnings||[]).forEach(w=>node("span",w,body,"note"));
+ for(const x of e.transfers||[])node("span",x.first===e.title?"下课后 "+x.minutes+" 分钟到「"+x.second+"」":"距「"+x.first+"」下课 "+x.minutes+" 分钟",body,"note");
+}
+function clubActivities(day,clock){
+ const groups=["成员提交截止","内部计划","正式通知","类别待核"];
+ function category(a){
+   if(groups.includes(a.category))return a.category;
+   if(a.status==="截止已明确")return "成员提交截止";
+   return "类别待核";
+ }
+ function row(a,parent){
+   const card=recordButton("activities",a,parent,"activity record-row");
+   node("strong",a.title,card);
+   const when=a.until?(a.date+" 或 "+a.until+" · 择一待核"):(a.date||a.timing||(a.archived?"":"具体日期待定"));
+   if(when)node("span",when+(a.time?" "+a.time:""),card,"clock");
+   if(a.status)node("span",a.status,card,"muted");
+   if(a.next)node("span",a.next,card);
+   if(a.sourceLabel)node("span","来源 · "+a.sourceLabel,card,"muted");
+ }
+ const items=data.activities;
+ if(!items.length){muted("暂无已同步的协会事项。");return;}
+ const current=[],old=[];
+ for(const a of items){
+   const last=a.until||a.date;
+   const past=last&&(last<day||(last===day&&a.time&&a.time<clock));
+   (a.archived||past?old:current).push(a);
+ }
+ for(const name of groups){const list=current.filter(a=>category(a)===name);if(list.length){node("h3",name);list.forEach(a=>row(a,main));}}
+ if(old.length){const archive=node("details",null,main,"project");node("summary","历史事项 · "+old.length,archive);old.forEach(a=>row(a,archive));}
+}
+function tasks(limit){
+ const items=(data.tasks||[]).filter(t=>!t.done);for(const t of items.slice(0,limit)){const row=recordButton("tasks",t,main,"task record-row");node("strong",t.title,row);if(t.due)node("span",t.due+" 截止",row,"muted");}return items.length;
+}
+function pending(day){const n=Math.floor((ref(day)-ref(data.semester))/(7*ms))+1;return data.unscheduled.filter(e=>String(e.weeks).split(",").some(x=>{const parts=x.split("-").map(Number);return n>=parts[0]&&n<=(parts[1]||parts[0]);}));}
+const packetKey="zhixing-phone-tools-v1";
+const defaultTools=()=>({items:[],until:0,duration:1500,focusCount:0});
+let storageWarning=false;
+function readTools(raw){
+ try{const tools=JSON.parse(raw);if(tools&&Array.isArray(tools.items))return Object.assign(defaultTools(),tools);}catch(ignored){}
+ return null;
+}
+let localTools=(()=>{
+ let stored=null;
+ try{if(window.StationNotebook)stored=readTools(StationNotebook.read());}catch(ignored){}
+ if(stored)return stored;
+ try{stored=readTools(localStorage.getItem(packetKey));}catch(ignored){}
+ if(stored&&window.StationNotebook){try{StationNotebook.save(JSON.stringify(stored));}catch(ignored){}}
+ return stored||defaultTools();
+})();
+let workspaceRows=new Map(),workspaceNotes=null,workFingerprint="";
+const workEnabled=()=>Boolean(data?.features?.workspace && window.StationWorkspace);
+function noteValue(item){
+ const value={title:item.title,done:!!item.done,due:item.due||"",focusDay:item.focusDay||""};
+ for(const k of ["itemId","itemDomain","itemTitle"])if(item[k])value[k]=item[k];
+ return value;
+}
+function workEdit(key,value){
+ const row=workspaceRows.get(key);
+ const ok=StationWorkspace.save(key,JSON.stringify(value),row?.rev||0);
+ if(ok)readWork();return ok;
+}
+function readWork(){
+ const view=JSON.parse(StationWorkspace.read());
+ if(!Array.isArray(view.entries))throw Error("读取同步队列失败");
+ workspaceRows=new Map(view.entries.map(x=>[x.id,x]));
+}
+function workRefresh(){
+ if(!workEnabled())return false;
+ readWork();
+ // Recover pre-upgrade notebook entries before applying the first remote view.
+ if(!localTools.workspaceMigrated)for(const item of localTools.items){
+   const key="note:"+item.id;
+   if(!workspaceRows.has(key) && !workEdit(key,noteValue(item)))throw Error("旧随手记尚待导入");
+ }
+ localTools.workspaceMigrated=true;
+ const notes=[];
+ for(const [id,row] of workspaceRows){
+   if(id.startsWith("note:") && row.text!=null)notes.push({...JSON.parse(row.text),id:id.slice(5)});
+ }
+ const todayOrder=new Map(localTools.items.map((x,i)=>[String(x.id),i]));
+ notes.sort((a,b)=>(todayOrder.get(a.id)??-1)-(todayOrder.get(b.id)??-1));
+ localTools.items=notes;
+ workspaceNotes=new Map(notes.map(x=>["note:"+x.id,JSON.stringify(noteValue(x))]));
+ const fingerprint=JSON.stringify([...workspaceRows.values()]);
+ const changed=workFingerprint!==fingerprint;workFingerprint=fingerprint;
+ saveNotebook();return changed;
+}
+function persist(){
+ if(workEnabled() && workspaceNotes){
+   try{
+     const current=new Map(localTools.items.map(x=>["note:"+x.id,JSON.stringify(noteValue(x))]));
+     for(const [k,v] of current)if(workspaceNotes.get(k)!==v && !workEdit(k,JSON.parse(v)))return false;
+     for(const k of workspaceNotes.keys())if(!current.has(k) && !workEdit(k,null))return false;
+     workspaceNotes=current;
+   }catch(e){storageWarning=true;return false;}
+ }
+ return saveNotebook();
+}
+window.stationWorkspaceUpdated=()=>{
+ try{if(workRefresh() && !(tab==="项目"&&projectMode==="Wiki") && !(tab==="随手记"&&toolMode==="diary"))requestBackground();}
+ catch(e){storageWarning=true;}
+};
+function workControls(row,parent){
+ if(!row)return;
+ if(!row.problem){muted(row.syncState?"已存本机 · 等待电脑回执":"已同步",parent);return;}
+ muted("有一处编辑需要核对，已保留本机草稿。",parent);
+ const current=row.problem.current?.text;
+ if(current!=null){const remote=JSON.parse(current);muted("电脑版本 · "+(remote?.title??(typeof remote==="boolean"?(remote?"已复习":"未复习"):remote?.until?new Date(remote.until).toLocaleTimeString():"已结束")),parent);}
+ for(const [keep,label] of [[false,"采用电脑版本"],[true,"保留我的修改"]]){
+   if(keep && row.problem.currentRev==null)continue;
+   glassButton(label,()=>{if(StationWorkspace.resolve(row.id,keep,row.problem.currentRev??0)){workRefresh();render();}},parent);
+ }
+}
+function saveNotebook(){
+ const json=JSON.stringify(localTools);
+ let nativeSaved=false,webSaved=false;
+ try{if(window.StationNotebook)nativeSaved=StationNotebook.save(json);}catch(ignored){}
+ try{localStorage.setItem(packetKey,json);webSaved=true;}catch(ignored){}
+ storageWarning=!(nativeSaved||webSaved);
+ return !storageWarning;
+}
+const phoneInbox=stationItems.changeInbox(()=>localTools.changeCursor,v=>{localTools.changeCursor=v;persist();});
+const nativeFocus=window.StationFocus;
+let focusNotification=false,canUseSystemCard=false,systemCard=false;
+function applyNativeFocus(raw){
+  if(!raw)return;
+  try{
+    const saved=JSON.parse(raw);
+    if(typeof saved.until!=="number")return;
+    localTools.until=saved.until;localTools.duration=saved.duration;localTools.focusCount=saved.focusCount;
+    localTools.finished=saved.finished;focusNotification=saved.notifications;canUseSystemCard=!!saved.canUseSystemCard;systemCard=!!saved.systemCard;
+  }catch(ignored){}
+}
+function focusRemaining(){return localTools.until?Math.max(0,Math.ceil((localTools.until-Date.now())/1000)):localTools.duration;}
+function settleFocus(){
+  if(!localTools.until||focusRemaining()!==0)return;
+  if(nativeFocus){applyNativeFocus(nativeFocus.read());return;}
+  localTools.until=0;localTools.focusCount++;localTools.finished=true;persist();
+}
+function timerDisplay(){
+  const el=document.getElementById("focus-clock");if(!el)return;
+  settleFocus();const n=focusRemaining();el.textContent=localTools.finished?"已完成":String(Math.floor(n/60)).padStart(2,"0")+":"+String(n%60).padStart(2,"0");
+  const reset=document.getElementById("focus-reset"),settings=document.getElementById("focus-settings");
+  if(reset)reset.textContent=localTools.until?"结束专注":"重置";if(settings)settings.hidden=focusNotification;
+  const status=document.getElementById("focus-status");
+  if(status)status.textContent=(localTools.until?(nativeFocus&&focusNotification?"可在通知栏查看倒计时。":"专注进行中。"):"")+"已完成 "+localTools.focusCount+" 轮。";
+}
+window.refreshStationFocus=()=>{
+  if(nativeFocus)applyNativeFocus(nativeFocus.read());
+  timerDisplay();
+};
+function glassButton(title,fn,parent){const b=btn(title,fn,parent);b.className="glass-action";return b;}
+let noteDraft={body:"",due:"",pin:false};
+function notePage(){
+ const book=node("section",null,main,"utility notebook");book.id="notebook";
+ const head=node("div",null,book,"section-line");node("h2","写一条",head);node("small",workEnabled()?"已启用跨端同步":"仅本机",head,"muted");
+ const form=node("form",null,book);
+ const body=node("textarea",null,form);body.required=true;body.maxLength=240;body.placeholder="记下作业、想法，或下一步要做的事…";body.setAttribute("aria-label","随手记内容");
+ const line=node("div",null,form,"note-actions");
+ const options=node("details",null,line,"note-options");
+ node("summary","日期与重点",options);
+ const settings=node("div",null,options,"note-fields");
+ const dateLabel=node("label",null,settings);node("span","截止日期",dateLabel);
+ const field=node("input",null,dateLabel);field.type="date";field.setAttribute("aria-label","可选截止日期");
+ const pinLabel=node("label",null,settings),pin=node("input",null,pinLabel);pin.type="checkbox";node("span","设为今日重点",pinLabel);
+ const submit=node("button","保存",line,"glass-action primary");submit.type="submit";
+ body.value=noteDraft.body;field.value=noteDraft.due;pin.checked=noteDraft.pin;options.open=!!noteDraft.options;
+ const feedback=node("p",storageWarning?"暂时无法写入本机，请保留输入内容。":"",book,"note-feedback");feedback.setAttribute("role","status");
+ form.onsubmit=event=>{
+   event.preventDefault();const value=body.value.trim();
+   if(!value){body.focus();return;}
+   if(localTools.items.length>=100){feedback.textContent="已保存 100 条，请先清理已完成记录。";return;}
+   localTools.items.unshift({id:window.StationWorkspace?.uuid()||Date.now(),title:value,due:field.value,focusDay:pin.checked?china().slice(0,10):"",done:false});
+   if(!persist()){localTools.items.shift();feedback.textContent="暂时无法保存，输入内容已保留。";return;}
+   form.reset();options.open=false;render();
+ };
+ const list=node("section",null,main,"note-list");
+ const pending=localTools.items.filter(item=>!item.done),finished=localTools.items.filter(item=>item.done);
+ const title=node("div",null,list,"section-line");node("h2","我的记录",title);node("small",pending.length+" 条待处理",title,"muted");
+ if(!pending.length)muted(finished.length?"待处理记录已清空。":"写下第一条后，会保存在这里。",list);
+ const renderItem=(item,parent)=>{
+   const p=node("div",null,parent,"local-item"),label=node("label",null,p),mark=node("input",null,label);mark.type="checkbox";mark.checked=item.done;
+   mark.onchange=()=>{const before=item.done;item.done=mark.checked;if(!persist())item.done=before;render();};
+   node("span",item.title,label);
+   workControls(workspaceRows.get("note:"+item.id),p);
+   if(item.itemId && item.itemDomain){const r=stationItems.lookup(data,item.itemDomain,item.itemId);
+     const ref={domain:item.itemDomain,id:item.itemId,title:item.itemTitle||"关联事项"};
+     btn("关联 · "+(r?r.title:ref.title),()=>showRecord(ref),p).className="record-link";
+   }
+   const meta=[item.focusDay===china().slice(0,10)?"今日重点":"",item.due?item.due+" 截止":""].filter(Boolean);
+   if(meta.length)muted(meta.join(" · "),p);
+ };
+ pending.forEach(item=>renderItem(item,list));
+ if(finished.length){
+   const archive=node("details",null,list,"note-archive");archive.open=completedOpen;archive.ontoggle=()=>{if(archive.isConnected)completedOpen=archive.open;};
+   node("summary","已完成 · "+finished.length,archive);finished.forEach(item=>renderItem(item,archive));
+   glassButton("清理已完成",()=>{
+     if(archive.querySelector(".clear-confirm"))return;
+     const row=node("div",null,archive,"utility-actions clear-confirm");
+     glassButton("确认清理",()=>{const before=localTools.items;localTools.items=before.filter(x=>!x.done);if(!persist())localTools.items=before;render();},row);
+     glassButton("取消",()=>row.remove(),row);
+   },archive);
+ }
+}
+let completedOpen=false;
+function focusPage(){
+ if(nativeFocus)applyNativeFocus(nativeFocus.read());
+ const timer=node("section",null,main,"utility");timer.id="focus";node("h3","专注计时",timer);
+ const out=node("div","",timer,"timer-readout");out.id="focus-clock";out.setAttribute("role","timer");
+ workControls(workspaceRows.get("focus"),timer);
+ const summary=muted("",timer);summary.id="focus-status";timerDisplay();
+ const acts=node("div",null,timer,"utility-actions");
+ for(const minutes of [15,25,45])glassButton(minutes+" 分钟",()=>{
+   if(nativeFocus)applyNativeFocus(nativeFocus.start(minutes));
+   else{localTools.duration=minutes*60;localTools.until=Date.now()+localTools.duration*1000;localTools.finished=false;persist();}
+   render();
+ },acts);
+ glassButton(localTools.until?"结束专注":"重置",()=>{
+   if(nativeFocus)applyNativeFocus(nativeFocus.reset());
+   else{localTools.until=0;localTools.finished=false;persist();}
+   render();
+ },acts).id="focus-reset";
+ if(nativeFocus && canUseSystemCard){
+   const label=node("label",null,timer,"focus-presentation"),option=node("input",null,label);option.type="checkbox";option.checked=systemCard;
+   node("span","使用系统胶囊样式",label);
+   option.onchange=()=>{applyNativeFocus(nativeFocus.systemCard(option.checked));option.checked=systemCard;};
+ }
+ if(nativeFocus){const settings=glassButton("通知设置",()=>nativeFocus.settings(),acts);settings.id="focus-settings";settings.hidden=focusNotification;}
+
+}
+let wikiDocs=null,wikiQuery="",wikiLimit=24,wikiHistory=[],wikiRaw=false,wikiFolder="",studyReturn=null;
+const wikiPositions=new Map();
+function wikiLocation(){return JSON.stringify([wikiFolder,wikiQuery,wikiHistory[wikiHistory.length-1]||""]);}
+function wikiNavigate(change,fragment){
+ wikiPositions.set(wikiLocation(),window.scrollY);change();render();
+ const article=main.querySelector(".noteReader");
+ if(!stationNotes.jump(article,fragment))window.scrollTo(0,wikiPositions.get(wikiLocation())||0);
+}
+window.stationWikiBack=()=>{
+ if(tab!=="项目"||projectMode!=="Wiki")return false;
+ if(studyReturn && wikiHistory.length===1){
+   const origin=studyReturn;studyReturn=null;wikiHistory=[];wikiRaw=false;projectMode=origin.mode;
+   if(tab===origin.tab)render();else choose(origin.tab);
+   window.scrollTo(0,origin.y);return true;
+ }
+ if(wikiHistory.length)wikiNavigate(()=>{wikiHistory.pop();wikiRaw=false;});
+ else if(wikiQuery)wikiNavigate(()=>{wikiQuery="";wikiLimit=24;});
+ else if(wikiFolder)wikiNavigate(()=>{wikiFolder=stationNotes.index(localDocs()).folders.get(wikiFolder)?.parent||"";});
+ else return false;
+ return true;
+};
+function readWiki(path,fragment){
+ if(wikiHistory[wikiHistory.length-1]===path){stationNotes.jump(main.querySelector(".noteReader"),fragment);return;}
+ wikiNavigate(()=>{wikiHistory.push(path);wikiRaw=false;},fragment);
+}
+function localDocs(){
+ if(wikiDocs===null){
+   try{wikiDocs=window.StationWiki?JSON.parse(StationWiki.catalog()):[];}catch(ignored){wikiDocs=[];}
+ }
+ return wikiDocs;
+}
+function openWiki(){
+ projectMode="Wiki";studyReturn=null;wikiHistory=[];wikiQuery="";wikiLimit=24;
+ if(tab==="项目")render();else choose("项目");
+}
+let backgroundPending=false,backgroundPointer=null;
+document.addEventListener("pointerdown",event=>{if(event.isPrimary)backgroundPointer=event.pointerId;},true);
+function releaseBackgroundPointer(event){
+ if(event.pointerId===backgroundPointer){backgroundPointer=null;if(backgroundPending)setTimeout(flushBackground,0);}
+}
+for(const type of ["pointerup","pointercancel"])document.addEventListener(type,releaseBackgroundPointer,true);
+window.addEventListener("blur",()=>{backgroundPointer=null;});
+function requestBackground(){
+ backgroundPending=true;flushBackground();
+}
+function flushBackground(){
+ if(!backgroundPending || sheet.open || backgroundPointer!==null || main.contains(document.activeElement)&&document.activeElement.matches("input,textarea"))return;
+ const y=window.scrollY;render();window.scrollTo(0,y);
+}
+document.addEventListener("focusout",()=>{if(backgroundPending)setTimeout(flushBackground,0);});
+window.onWikiSynced=()=>{
+ wikiDocs=null;
+ if(tab==="今日" || (tab==="项目" && ["Wiki","学习建议"].includes(projectMode)))requestBackground();
+};
+window.onImagesImported=()=>{
+ if(tab==="项目" && projectMode==="Wiki" && wikiHistory.length)requestBackground();
+};
+window.onWikiImported=()=>{wikiDocs=null;openWiki();};
+function wikiPage(){
+ const docs=localDocs(),path=wikiHistory[wikiHistory.length-1];
+ if(path){
+   const doc=docs.find(x=>x.path===path);
+   if(!doc){wikiHistory=[];wikiPage();return;}
+   const bar=node("div",null,main,"utility-actions");
+   glassButton("‹ "+(wikiHistory.length>1?"上一篇":studyReturn?"返回学习建议":wikiQuery?"搜索结果":"返回目录"),window.stationWikiBack,bar);
+   glassButton(wikiRaw?"阅读视图":"Markdown 原文",()=>{wikiRaw=!wikiRaw;render();},bar);
+   node("h2",doc.title);muted(doc.path);
+   const body=StationWiki.body(path)||"";
+   if(wikiRaw){node("pre",body,main,"wiki-raw");}
+   else{
+     const article=node("article",null,main,"noteReader");
+     article.innerHTML=stationNotes.render(body,docs,path,false,doc.title);
+     article.onclick=e=>{const link=e.target.closest("[data-path]");if(link)readWiki(link.dataset.path,link.dataset.fragment);};
+   }
+   return;
+ }
+ const top=node("div",null,main,"section-line");node("h2","离线 Wiki",top);
+
+ if(data?.features?.images)muted("引用的图片会在同步后保存在手机上。",top);
+ const media=node("a","手动导入配图包",top,"record-link");media.href="zhixing://wiki-images";
+ if(!docs.length){
+   muted("在「更多 → 设备与同步」查看授权。获准后会自动读取已发布的笔记。");
+   const catalog=(data&&data.wikiCatalog)||[];
+   if(catalog.length){node("h3","已同步的精选摘要");for(const d of catalog){const item=node("details",null,main,"project");node("summary",d.title,item);muted(d.summary||"暂无摘要。",item);}}
+   return;
+ }
+ const commit=window.StationWiki && StationWiki.commit?StationWiki.commit():"";if(commit)muted("GitHub 版本 · "+commit.slice(0,8));
+ const box=node("section",null,main,"mini-search"),input=node("input",null,box);
+ input.type="search";input.placeholder="搜索标题、路径或全文";input.setAttribute("aria-label","搜索离线笔记");input.value=wikiQuery;
+ const out=node("div",null,main,"wiki-list");
+ out.addEventListener("click",event=>{
+   const folder=event.target.closest("[data-folder]"),doc=event.target.closest("[data-path]");
+   if(folder)wikiNavigate(()=>{wikiFolder=folder.dataset.folder;});
+   else if(doc)readWiki(doc.dataset.path);
+ });
+ function results(){
+   out.textContent="";const q=wikiQuery.trim().toLocaleLowerCase();
+   if(!q){
+     const folders=stationNotes.index(docs).folders;
+     while(wikiFolder&&!folders.get(wikiFolder)?.count)wikiFolder=folders.get(wikiFolder)?.parent||"";
+     out.innerHTML=stationNotes.folderView(docs,wikiFolder);return;
+   }
+   const bodyHits=new Set(JSON.parse(StationWiki.matches(q)));
+   const hits=localDocs().filter(d=>bodyHits.has(d.path)||[d.title,d.summary,d.path].some(x=>x.toLocaleLowerCase().includes(q)));
+   muted(q?"匹配 "+hits.length+" 篇":"已导入 "+docs.length+" 篇",out);
+   for(const doc of hits.slice(0,wikiLimit)){
+     const b=node("button",null,out);b.type="button";b.dataset.path=doc.path;
+     node("strong",doc.title,b);node("small",doc.path,b);
+   }
+   if(hits.length>wikiLimit)glassButton("继续显示",()=>{wikiLimit+=24;results();},out);
+ }
+ let composing=false;
+ function updateQuery(){
+   if(wikiQuery===input.value)return;
+   wikiQuery=input.value;wikiLimit=24;results();
+ }
+ input.oncompositionstart=()=>{composing=true;};
+ input.oncompositionend=()=>{composing=false;updateQuery();};
+ input.oninput=e=>{if(!composing&&!e.isComposing)updateQuery();};
+ results();
+}
+let homeQuery="",homeSearchOpen=false;
+function searchPanel(parent=main){
+ const panel=node("section",null,parent,"mini-search");
+ const input=node("input",null,panel);input.type="search";input.placeholder="搜索 Wiki、课程、项目或待办";input.setAttribute("aria-label","搜索已同步内容");
+ input.value=homeQuery;
+ const hits=node("div",null,panel,"find-results");hits.setAttribute("aria-live","polite");
+ input.oninput=()=>{
+   homeQuery=input.value;const q=homeQuery.trim().toLocaleLowerCase();
+   hits.textContent="";if(!q)return;
+   const found=[
+    ...((data && data.wikiCatalog)||[]).map(x=>["Wiki",x.title,[x.updated,x.summary].filter(Boolean).join(" · ")]),
+    ...((data && data.events)||[]).map(x=>["课表",x.title,x.date+" "+x.start]),
+    ...((data && data.projects)||[]).map(x=>["项目",x.name,x.field]),
+    ...((data && data.tasks)||[]).map(x=>["电脑待办",x.title,x.due]),
+    ...localTools.items.map(x=>["随手记",x.title,x.due]),
+   ].filter(x=>x.slice(1).join(" ").toLocaleLowerCase().includes(q));
+   if(!found.length){muted("没有找到匹配项。",hits);return;}
+   for(const [type,title,detail] of found.slice(0,8))node("p",type+" · "+title+(detail?" · "+detail:""),hits);
+   if(found.length>8)muted("还有 "+(found.length-8)+" 项，可缩小搜索范围。",hits);
+ };
+ if(homeQuery)input.oninput();
+}
+setInterval(()=>{if(tab==="随手记"&&!document.hidden)timerDisplay();},1000);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&tab==="随手记")window.refreshStationFocus();});
+
+const courseKinds=new Set(["理论课","课程","网课","数电实验","电路实验","实验","实验课","课程实验","实践","实践课","其他教学环节","考试","智慧树网课考试"]);
+let syncInfo={};
+function syncSummary(){
+ const {time,network,failed,access}=syncInfo,parts=[];
+ if(network==="offline")parts.push("离线");
+ else if(network==="unverified")parts.push("网络连接待确认");
+ if(access==="revoked")parts.push("设备授权已撤销");
+ else if(access==="pending")parts.push("设备待批准");
+ else if(failed && network!=="offline")parts.push("本次同步未成功");
+ if(parts.length && data)parts.push("显示本机缓存");
+ if(time>0){
+   const bj=new Date(time+8*3600000).toISOString().slice(0,19).replace("T"," ");
+   parts.push("上次成功同步快照 · "+bj+"（北京时间）");
+ }else parts.push("暂无成功同步时间记录");
+ return parts.join(" · ");
+}
+window.showSyncInfo=(time,network,failed,access)=>{
+ syncInfo={time,network,failed,access};
+ const line=main.querySelector(".study-sync");if(line)line.textContent=syncSummary();
+};
+function studyCard(p,parent){
+ const box=node("article",null,parent,"activity");node("strong",p.title,box);node("p",p.action,box);
+ if(p.doneWhen)node("p","完成标准 · "+p.doneWhen,box);
+ if(p.reason)muted(p.reason,box);
+ if(p.origin==="study"){
+   const ref=p.sourceRef,doc=/^[0-9a-f]{64}$/.test(ref||"") && localDocs().find(d=>d.sourceRef===ref);
+   if(doc){
+     const button=btn("查看依据 · "+doc.title,()=>{
+       studyReturn={tab,mode:projectMode,y:window.scrollY};
+       projectMode="Wiki";wikiHistory=[doc.path];wikiQuery="";wikiRaw=false;
+       if(tab==="项目"){render();window.scrollTo(0,0);}else choose("项目");
+     },box);button.className="record-link";
+   }else muted(ref?"依据文档尚未保存在手机上。":"当前快照未提供可定位的依据文档。",box);
+ }else if(p.sourceLabel)muted("来源 · "+p.sourceLabel,box);
+}
+function studySection(day,parent,home){
+ const plan=data?.plan||{},reviewed=plan.reviewed,rows=plan.study||[];
+ const current=reviewed===day && !["cached","unavailable"].includes(plan.reviewStatus);
+ const heading=current?"今日学习建议":rows.length?"最近核对的学习建议":"学习建议";
+ node("h2",heading,parent);
+ const status={first:"首次记录学习建议",changed:"该次核对发现学习建议有变化",unchanged:"该次核对没有新的学习事实",
+               cached:"来源读取异常，沿用上次有效核对",unavailable:"尚无有效学习核对记录"}[plan.reviewStatus];
+ const details=[reviewed?"内容核对日 · "+reviewed:"",status];
+ if(reviewed && reviewed<day)details.push("手机尚未收到今天的核对记录");
+ if(details.some(Boolean))muted(details.filter(Boolean).join(" · "),parent);
+ if(rows.length)(home?rows.slice(0,1):rows).forEach(p=>studyCard(p,parent));
+ else muted(data?"当前快照没有可查看的学习建议。":"尚未收到学习建议快照。",parent);
+ if(home && rows.length>1)glassButton("查看全部 "+rows.length+" 条学习建议",()=>{projectMode="学习建议";choose("项目");},parent);
+ node("p",syncSummary(),parent,"study-sync muted");
+}
+function homeLead(day,clock){
+ const live=stationItems.upcoming(data,day,clock);
+ const e=live[0];
+ if(e){
+   const ongoing=e.date===day&&e.start<=clock;
+   const lead=recordButton("events",e,main,"feature hero-record");
+   node("station-lens",null,lead).setAttribute("aria-hidden","true");
+   node("span",(ongoing?"正在上课":"下一节")+" · "+(e.date===day?"今天":label(e.date))+" · "+e.kind,lead,"meta");
+   node("span",e.start+"–"+e.end,lead,"hour");node("strong",e.title,lead);node("span",e.place||"地点待核",lead,"hero-room");
+   if(e.status&&e.status.includes("待"))node("span",e.status,lead,"muted");
+   if(ongoing&&live[1]){const n=live[1];node("span","随后 · "+label(n.date)+" "+n.start+" · "+n.title+" · "+(n.place||"地点待核"),lead,"muted");}
+ }else{const card=node("section",null,main,"feature");node("station-lens",null,card).setAttribute("aria-hidden","true");node("strong",data?"暂无已排课程或实验":"尚未读取课表",card);muted(data?"可在课表查看已登记场次。":"点「更多 → 设备与同步」完成授权后刷新。",card);}
+ studySection(day,node("section",null,main,"priority"),true);
+ const box=node("section",null,main,"priority");
+ const personal=((data && data.tasks)||[]).filter(t=>!t.done);
+ const noted=localTools.items.filter(t=>!t.done&&(t.focusDay===day||t.due));
+ const top=noted.find(t=>t.focusDay===day)||[...personal,...noted].sort((a,b)=>(a.due||"9999").localeCompare(b.due||"9999"))[0];
+ const head=node("div",null,box,"section-line");
+ node("h2",top?"今日重点":"随手记",head);
+ const capture=glassButton(top?"＋ 记一条":"记一条想法或待办  ›",()=>{choose("随手记");main.querySelector("textarea").focus();},head);
+ capture.classList.add("capture-action");capture.setAttribute("aria-label","写随手记");
+ if(top){const priority=btn("",()=>{
+   if(noted.includes(top)){if(top.itemId)showRecord({domain:top.itemDomain,id:top.itemId,title:top.itemTitle});else choose("随手记");}
+   else showRecord(itemRecord("tasks",top));
+ },box);priority.className="priority-choice";node("strong",top.title,priority);node("span",(noted.includes(top)?"随手记":"个人待办")+(top.due?" · "+top.due+" 截止":""),priority,"muted");}
+ else box.classList.add("quick-capture");
+ const actions=node("div",null,main,"shortcuts");
+ glassButton("Wiki 搜索",openWiki,actions);
+ glassButton("专注计时",()=>choose("随手记","focus"),actions);
+ glassButton("学习建议",()=>{projectMode="学习建议";choose("项目");},actions);
+ changesHome();
+ const find=node("details",null,main);find.open=homeSearchOpen;
+ find.ontoggle=()=>{if(find.isConnected)homeSearchOpen=find.open;};
+ node("summary","搜索已同步内容",find);searchPanel(find);
+}
+function render(){
+ backgroundPending=false;
+ const calendarScroll=main.querySelector(".tt-scroll")?.scrollLeft||0;
+ const draft=main.querySelector("#notebook form");if(draft)noteDraft={body:draft.querySelector("textarea").value,due:draft.querySelector("[type=date]").value,pin:draft.querySelector("[type=checkbox]").checked,options:draft.querySelector("details").open};
+ const previous=document.activeElement,weekAction=previous&&previous.dataset.week;
+ const opened=Array.prototype.map.call(main.querySelectorAll("details[open]"),el=>el.dataset.project);
+ main.textContent="";Array.prototype.forEach.call(nav.querySelectorAll("button"),b=>b.setAttribute("aria-pressed",String(b.textContent===tab)));document.title=tab+" · 知行工作站";
+ document.body.classList.toggle("calendar-page",tab==="课表");
+ nav.style.setProperty("--dock-index",String(tabs.indexOf(tab)));
+ const heading=document.querySelector(".page-heading h1");
+ const inWiki=tab==="项目" && projectMode==="Wiki";
+ const article=inWiki && wikiHistory.length?wikiHistory[wikiHistory.length-1]:"";
+ const mode=tab==="项目"?projectMode:tab==="随手记"?toolMode:"";
+ window.stationChrome.page(JSON.stringify([tab,mode,article]),!!article);
+ heading.textContent=inWiki?"Wiki":tab==="课表"?"周课表":tab==="随手记"&&toolMode==="focus"?"专注":tab;
+ const stamp=china(),day=stamp.slice(0,10),clock=stamp.slice(11,16);
+ document.getElementById("day-label").textContent=tab==="今日"?label(day):"";
+ if(tab==="随手记"){
+   const modes=node("div",null,main,"modes tool-modes");modes.setAttribute("role","group");modes.setAttribute("aria-label","笔记与专注");
+   for(const [key,title] of [["notes","笔记"],["diary","今日日记"],["focus","专注计时"]]){
+     const button=btn(title,()=>choose("随手记",key),modes);button.setAttribute("aria-pressed",String(toolMode===key));
+   }
+   if(toolMode==="diary"){
+     const b=window.StationDiary;
+     stationDiary.mount(main,b?{mobile:true,preview:b.isPreview?.()===true,show:async d=>JSON.parse(await b.show(d)),apply:async op=>JSON.parse(await b.apply(JSON.stringify(op))),
+        resolve:async(...args)=>JSON.parse(await b.resolve(...args)),refresh:()=>b.refresh()}:null);
+   }else if(toolMode==="focus")focusPage();else notePage();return;
+ }
+ if(tab==="今日"){
+   homeLead(day,clock);
+   if(!data)return;
+   node("h2","今日课程");const list=data.events.filter(e=>e.date===day&&courseKinds.has(e.kind));list.forEach(e=>eventRow(e));if(!list.length)muted("今天暂无已登记课程。");
+   const upcoming=stationItems.upcoming(data,day,clock),nextCourse=upcoming[0],lab=upcoming.find(e=>e.kind.includes("实验"));
+   if(lab && lab!==nextCourse){node("h2","下一场实验");muted(label(lab.date));eventRow(lab);}
+   const tomorrow=data.events.filter(e=>e.date===shift(day,1)&&courseKinds.has(e.kind));
+   if(tomorrow.length){const item=node("details",null,main,"project");node("summary","明日速览 · "+tomorrow.length+" 项",item);const body=node("div",null,item,"project-content");for(const e of tomorrow)node("p",e.start+" · "+e.title+(e.place?" · "+e.place:""),body);}
+   const exams=pending(day).filter(e=>e.kind.includes("考试"));if(exams.length){node("h2","本周待核");exams.forEach(e=>muted(e.title+" · "+e.status));}
+ } else if(!data&&tab!=="项目"){muted("尚无缓存。点「更多 → 设备与同步」完成授权；随手记和专注计时可离线使用。");
+ } else if(tab==="课表"){
+   const first=monday(data.fromDate),last=monday(data.events.reduce((m,e)=>e.date>m?e.date:m,day));week=week||monday(day);if(week<first)week=first;if(week>last)week=last;
+   const bar=node("div",null,main,"week");
+   const prev=btn("‹",()=>{week=shift(week,-7);render();},bar);prev.setAttribute("aria-label","上一周");prev.disabled=week<=first;prev.dataset.week="prev";
+   const teachWeek=Math.floor((ref(week)-ref(monday(data.semester)))/(7*ms))+1;
+   const current=btn("第 "+teachWeek+" 周 · "+week.slice(5).replace("-","/")+"–"+shift(week,6).slice(5).replace("-","/"),()=>{week=monday(day);render();},bar);current.setAttribute("aria-label","回到本周");current.dataset.week="current";
+   const next=btn("›",()=>{week=shift(week,7);render();},bar);next.setAttribute("aria-label","下一周");next.disabled=week>=last;next.dataset.week="next";
+   const filter=btn("实验",()=>{labsOnly=!labsOnly;render();},bar);filter.className="lab-toggle";filter.setAttribute("aria-label",labsOnly?"显示全部课表":"只看本周实验");filter.setAttribute("aria-pressed",String(labsOnly));
+   filter.dataset.week="labs";
+   if(weekAction){const target=bar.querySelector('[data-week="'+weekAction+'"]');(target&&!target.disabled?target:current).focus({preventScroll:true});}
+   const board=node("div",null,main,"phone-board");
+   const days=Array.from({length:7},(_,i)=>shift(week,i));
+   stationWeek.render(board,days,data.periodTimes||[],data.events.filter(e=>!labsOnly||e.kind.includes("实验")),day,e=>showRecord(itemRecord("events",e)),data.events,{compact:true});
+   board.querySelector(".tt-scroll").scrollLeft=calendarScroll;
+   const notes=pending(week).filter(e=>!labsOnly||e.kind.includes("实验"));if(notes.length){node("h2","具体日期待核");notes.forEach(e=>muted(e.title+" · "+e.note));}
+ } else if(tab==="项目"){
+   const modes=node("div",null,main,"modes");modes.setAttribute("role","group");modes.setAttribute("aria-label","项目与学习");
+   for(const mode of ["项目列表","学习建议","期末复习","Wiki"]){
+     const control=btn(mode,()=>{studyReturn=null;projectMode=mode;render();},modes);control.setAttribute("aria-pressed",String(mode===projectMode));
+   }
+   if(projectMode==="Wiki"){wikiPage();return;}
+   if(!data){muted("尚无项目快照，离线笔记请打开 Wiki。");return;}
+   const plan=data.plan||{};
+   const items=plan.items||[],prefix="期末 · ";
+   if(projectMode==="期末复习"){
+     node("h2","期末复习 · 全科");
+     const finals=Array.isArray(plan.finals)?plan.finals:items.filter(p=>p.title?.startsWith(prefix)).map(p=>({...p,origin:"",title:p.title.slice(prefix.length)}));
+     if(!finals.length)muted("当前快照没有可在手机查看的期末科目。");
+     for(const p of finals){
+       const box=node("details",null,main,"project");
+       box.dataset.project="review:"+p.term+"/"+p.id;box.open=opened.includes(box.dataset.project);
+       node("summary",p.title,box);
+       if(p.examDate)muted("考核安排 · "+[p.examDate,p.examTime,p.examEnd?"至 "+p.examEnd:"",p.place].filter(Boolean).join(" "),box);
+       else if(p.origin==="finals")muted("考核日期待核",box);
+       if(p.reviewDate)muted("建议复习日 · "+p.reviewDate,box);
+       if(p.action)node("p",p.action,box);
+       if(!p.origin && p.reason)muted(p.reason,box);
+       if(workEnabled() && p.term){
+         const key="review:"+p.term+"/"+p.id,row=workspaceRows.get(key);
+         const done=row?row.text==="true":p.reviewed===true;
+         const mark=glassButton(done?"已复习 · 撤销":"标记已复习",()=>{
+           if(workEdit(key,!done)){render();}else muted("状态已变化，请刷新后核对。",box);
+         },box);mark.setAttribute("aria-pressed",String(done));workControls(row,box);
+       }
+       if(p.templateUrl?.startsWith("https://")){
+         const a=node("a","打开老师原模板",box,"glass-action");a.href=p.templateUrl;
+       }
+       for(const line of p.scope||[])node("p",line,box);
+     }
+   }else if(projectMode==="学习建议"){
+   studySection(day,main,false);
+   node("h2","未来 7 天 · 建议草稿");
+   if(plan.fromDay&&plan.throughDay)muted(plan.fromDay+" 至 "+plan.throughDay+(plan.throughDay<day?" · 已过期，可刷新快照":""));
+   const weekly=plan.weekly||items.filter(p=>!p.title?.startsWith(prefix));weekly.forEach(p=>studyCard(p,main));
+   if(!weekly.length)muted("当前快照没有可在手机查看的周建议。");
+   if(plan.goals && plan.goals.length){const box=node("details",null,main,"project");node("summary","近期目标 · 草稿",box);plan.goals.forEach(p=>studyCard(p,box));}
+   }else if(projectMode==="项目列表"){
+   if(!data.projects.length)muted("尚无已同步项目。");
+   let archive=null;
+   for(const p of data.projects){
+   if(p.phase==="已归档" && !archive){archive=node("details",null,main,"project");node("summary","历史项目",archive);}
+   const row=node("details",null,p.phase==="已归档"?archive:main,"project");row.dataset.project=p.id;row.open=opened.includes(p.id);
+   const summary=node("summary",null,row);node("strong",p.name,summary);node("small",p.field,summary);
+   const body=node("div",null,row,"project-content");muted(p.phase,body);if(p.next)node("p","下一步 · "+p.next,body);if(p.description)muted(p.description,body);}
+   }
+ } else {
+   node("h2","个人待办");if(!tasks())muted("暂无未完成待办。");node("h2","电科协事项");clubActivities(day,clock);
+   const notes=pending(day);if(notes.length){node("h2","本周待核");for(const e of notes){const row=node("article",null,main,"activity");node("strong",e.title,row);muted(e.note,row);}}
+ }
+}
+window.stationOpenTarget=(route,id)=>{
+  const domain=route==="calendar"?"events":route;
+  const item=id && ["events","activities","tasks"].includes(domain) && stationItems.lookup(data,domain,id);
+  if(sheet.open && !item)finishSheet();
+  if(route==="focus"){
+    choose("随手记","focus");window.scrollTo(0,0);return;
+  }
+  if(route==="activities"||route==="tasks"){
+    choose("事项");if(item)showRecord(itemRecord(domain,item));return;
+  }
+  if(route!=="calendar")return;
+  week=monday(item?item.date:china().slice(0,10));labsOnly=false;
+  if(tab==="课表")render();else choose("课表");
+  if(item)showRecord(itemRecord(domain,item));
+};
+function visibleClock(value){
+ const stamp=china(),day=stamp.slice(0,10),clock=stamp.slice(11,16);
+ const upcoming=stationItems.upcoming(value,day,clock),next=upcoming[0],lab=upcoming.find(e=>e.kind.includes("实验"));
+ const expired=value.activities.filter(a=>(a.until||a.date)===day && a.time && a.time<clock).length;
+ return [day,value.events.indexOf(next),Boolean(next&&next.date===day&&next.start<=clock),value.events.indexOf(lab),expired].join("|");
+}
+window.showData=text=>{
+ const value=JSON.parse(text);
+ const next=JSON.stringify([visibleClock(value),value.semester,value.fromDate,value.events,value.activities,value.unscheduled,value.projects,value.tasks,value.plan,value.wikiCatalog,value.wikiChanges,value.features,value.changes,value.journalHead,value.journalReceived,value.journalPending]);
+ phoneInbox.observe(value);
+ const ref=sheet.open && detailState?.type==="item"?detailState.ref:null;
+ const old=ref && stationItems.lookup(data,ref.domain,ref.id);
+ const oldIndex=ref?.domain==="events"?data?.events.indexOf(old):-1;
+ data=value;if(workEnabled() && workspaceNotes===null){try{workRefresh();}catch(e){storageWarning=true;}}if(signature!==next){signature=next;
+   if(ref && !leaving){
+     const latest=stationItems.lookup(data,ref.domain,ref.id);
+     if(JSON.stringify(old)!==JSON.stringify(latest) || (ref.domain==="events" && oldIndex!==data.events.indexOf(latest)))refreshRecord(ref);
+   }
+   if(tab!=="随手记" && !(tab==="项目"&&projectMode==="Wiki"))requestBackground();
+ }
+};
+/* phone:chrome.js */
+document.addEventListener("visibilitychange",()=>{if(data && !document.hidden && (tab==="今日" || projectMode==="学习建议"))window.showData(JSON.stringify(data));});
+setInterval(()=>{if(data&&!document.hidden)window.showData(JSON.stringify(data));},60000);render();
+</script></body></html>

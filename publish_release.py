@@ -1,0 +1,75 @@
+"""Publish the built EXE and APK as an atomic, signed release in the local distribution folder."""
+import argparse
+import base64
+import hashlib
+import json
+import os
+import shutil
+import tempfile
+from pathlib import Path
+from cryptography.hazmat.primitives import hashes,serialization
+from cryptography.hazmat.primitives.asymmetric import padding
+from cryptography.hazmat.primitives.serialization.pkcs12 import load_key_and_certificates
+import release_updates as updates
+
+
+def publish(exe,apk,channel=updates.CHANNEL,build=updates.BUILD,version=updates.VERSION):
+    import subprocess
+    # Verify the metadata of the actual APK, including the signer, before signing the release manifest.
+    sdk=Path(os.environ.get("ANDROID_HOME","E:/DevEnvironment/SDKs/Android"))/"build-tools/35.0.0"
+    java=Path(os.environ.get("JAVA_HOME","C:/Program Files/Java/jdk-17"))/"bin/java.exe"
+    with tempfile.TemporaryDirectory() as tmp:
+        staged=Path(tmp)/"package.apk";shutil.copyfile(apk,staged)
+        details=subprocess.check_output([sdk/"aapt.exe","dump","badging",staged]).splitlines()[0].decode("utf8")
+        if f"name='local.zhixing.station' versionCode='{build}' versionName='{version}'" not in details:
+            raise ValueError("APK 版本与发布清单不一致")
+        if updates.PIN not in subprocess.check_output([java,"-jar",sdk/"lib/apksigner.jar","verify","--print-certs",staged]).decode("utf8"):
+            raise ValueError("APK 签名不符")
+    keys=Path(os.environ["LOCALAPPDATA"])/"StudyWorkbench/android-signing"
+    key,cert,_=load_key_and_certificates((keys/"release.p12").read_bytes(),(keys/"password").read_bytes().strip())
+    channel.mkdir(parents=True,exist_ok=True)
+    data=dict(format="zhixing-release-v1",build=build,version=version)
+    platforms={"android":apk}
+    if exe is None:data["scope"]="android"
+    else:platforms["windows"]=exe
+    with tempfile.TemporaryDirectory(dir=channel) as raw:
+        temp=Path(raw)
+        for platform,file in platforms.items():
+            name=f"{platform}-{build}{file.suffix}";dest=temp/name;shutil.copyfile(file,dest)
+            data[platform]=dict(file=name,size=dest.stat().st_size,sha256=hashlib.sha256(dest.read_bytes()).hexdigest())
+        if channel in (updates.CHANNEL,updates.MOBILE_CHANNEL):
+            other=updates.MOBILE_CHANNEL if channel==updates.CHANNEL else updates.CHANNEL
+            if (other/"release.json").is_file():
+                previous=updates.verify_manifest((other/"release.json").read_bytes())
+                if previous["build"]==build and previous["android"]!=data["android"]:
+                    raise ValueError("另一发布通道已使用此安卓构建号")
+        payload=json.dumps(data,ensure_ascii=False,separators=(",",":")).encode()
+        b64=lambda v:base64.b64encode(v).decode("ascii")
+        envelope=dict(payload=b64(payload),signature=b64(key.sign(payload,padding.PKCS1v15(),hashes.SHA256())),
+                      certificate=b64(cert.public_bytes(serialization.Encoding.DER)))
+        manifest=json.dumps(envelope,separators=(",",":")).encode()
+        updates.verify_manifest(manifest)
+        for platform in platforms:
+            obj=data[platform]
+            existing=channel/obj["file"]
+            if existing.exists():updates.validated(existing,obj)
+        for platform in platforms:
+            name=data[platform]["file"]
+            os.replace(temp/name,channel/name)
+        (temp/"release.json").write_bytes(manifest);os.replace(temp/"release.json",channel/"release.json")
+
+
+if __name__=="__main__":
+    parser=argparse.ArgumentParser()
+    parser.add_argument("--windows",type=Path,default=updates.ROOT/"发布包/待发布/知行工作站.exe")
+    parser.add_argument("--android",type=Path,default=updates.ROOT/"安卓/知行工作站.apk")
+    parser.add_argument("--android-only",action="store_true",help="只签发安卓更新，使用安卓工程中的版本号")
+    args=parser.parse_args()
+    if args.android_only:
+        import xml.etree.ElementTree as ET
+        manifest=ET.parse(updates.ROOT/"android/AndroidManifest.xml").getroot()
+        ns="{http://schemas.android.com/apk/res/android}"
+        publish(None,args.android,updates.MOBILE_CHANNEL,int(manifest.attrib[ns+"versionCode"]),manifest.attrib[ns+"versionName"])
+    else:
+        publish(args.windows,args.android)
+

@@ -14,13 +14,36 @@
   <a class="skip" href="#main">跳到正文</a>
   <aside id="rail">
     <a class="brand" href="#home"><img src="/mark.svg" alt=""><strong>知行工作站</strong></a>
-    <nav id="nav" aria-label="主导航" data-glass-nav="vertical"></nav>
+    <nav id="nav" aria-label="主导航" data-glass-nav="vertical" data-glass-light></nav>
   </aside>
   <div class="workspace">
-    <header><button class="mobile" id="menu" aria-label="切换导航" aria-controls="rail" aria-expanded="false">☰</button><span id="sectionIcon" aria-hidden="true"></span><strong id="crumb">今日</strong><div class="top-tools"><button id="refresh">刷新数据</button><button class="base-button" data-act="phone">设备与同步</button></div></header>
+    <header>
+      <button class="mobile" id="menu" aria-label="切换导航" aria-controls="rail" aria-expanded="false" data-glass-light>☰</button>
+      <span id="sectionIcon" aria-hidden="true"></span><strong id="crumb">今日</strong>
+      <div class="top-tools">
+        <button id="refresh">刷新数据</button>
+        <button class="base-button" data-act="phone">设备与同步</button>
+      </div>
+    </header>
     <main id="main" tabindex="-1"><p role="status">正在读取本机资料…</p></main>
-    <footer class="workspace-tools"><button class="base-button" id="glassPreference" type="button" aria-pressed="false">开启玻璃效果</button><button class="base-button" id="appUpdate">软件更新</button><span id="last"></span></footer>
+    <footer class="workspace-tools">
+      <div class="glass-setting">
+        <label for="glassPreference">玻璃效果</label>
+        <select id="glassPreference" aria-describedby="glassStatus">
+          <option value="full">完整</option>
+          <option value="light">轻量</option>
+          <option value="static">静态</option>
+        </select>
+        <span id="glassStatus" role="status" data-glass-status></span>
+      </div>
+      <button class="base-button" id="appUpdate" data-glass-light>软件更新</button>
+      <span id="last"></span>
+    </footer>
   </div>
-  <dialog id="dialog" aria-labelledby="dialogTitle"><div id="dialogBody"></div><button class="dialogClose" aria-label="关闭" data-act="close" autofocus>×</button></dialog><div role="status" id="toast"></div>
+  <dialog id="dialog" aria-labelledby="dialogTitle">
+    <div id="dialogBody"></div>
+    <button class="dialogClose" aria-label="关闭" data-act="close" autofocus data-glass-light>×</button>
+  </dialog>
+  <div role="status" id="toast"></div>
 </body>
 </html>

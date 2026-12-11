@@ -40,7 +40,19 @@ html.sheet-open { overflow: hidden; }
   font: 650 1.1rem/1 Roboto,sans-serif; letter-spacing: .08em; color: #233c4d;
 }
 .chrome-more > summary::-webkit-details-marker { display: none; }
-.chrome-menu { position: absolute; right: 0; margin-top: 5px; width: min(235px, 83vw); padding: 6px; border-radius: 16px; }
+.chrome-menu {
+  position:absolute;right:0;margin-top:5px;width:min(246px,83vw);padding:6px;border-radius:19px;
+  max-height:65vh;max-height:65dvh;overflow-y:auto;overscroll-behavior:contain;
+}
+.glass-choice{
+  display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px;
+  margin:2px 5px;padding:4px 5px;border-block:1px solid #d6e3e7;color:#19394e;
+}
+.chrome-menu #glassPreference{
+  display:block;min-height:44px;max-width:100%;min-width:80px;padding:4px 8px;
+  color:#124755;font:inherit;background:#f1f9f9;border:1px solid #b1cdd3;border-radius:13px;
+}
+.chrome-menu #glassPreference:focus-visible{outline:2px solid #226697;outline-offset:1px}
 .chrome-menu p { margin: 3px 6px; font-size: .8rem; color: #516574; overflow-wrap: anywhere; }
 .chrome-menu a { display: flex; align-items: center; min-height: 44px; padding: 6px 10px; border-radius: 10px; color: #19394e; text-decoration: none; }
 .chrome-actions [hidden], .chrome-menu [hidden] { display: none; }
@@ -48,8 +60,7 @@ html.sheet-open { overflow: hidden; }
 .chrome-top { top: 0; height: 50px; background: linear-gradient(to bottom, #f6f8faef, transparent); }
 .chrome-bottom { bottom: 0; height: 64px; background: linear-gradient(to top, #f6f8faef, transparent); }
 @supports (backdrop-filter: blur(3px)) and (mask-image: linear-gradient(black,transparent)) {
-  .chrome-title, .chrome-more > summary, .chrome-attention { background: #ffffffed; backdrop-filter: blur(6px); }
-  .chrome-edge { background: #f6f8fa99; backdrop-filter: blur(3px); }
+  html[data-glass=full] .chrome-edge { background: #f6f8fa99; backdrop-filter: blur(3px); }
   .chrome-top { mask-image: linear-gradient(to bottom, black, transparent); }
   .chrome-bottom { mask-image: linear-gradient(to top, black, transparent); }
 }
@@ -135,61 +146,117 @@ html.sheet-open { overflow: hidden; }
     .chrome-more:not([open]) .chrome-menu { pointer-events: none; }
   }
 }
-.keyboard-input :is(.page-heading, nav, .chrome-menu),
-.keyboard-input .chrome-more::details-content,
-.keyboard-input #itemSheet::backdrop { transition: none; }
+:is(.keyboard-input,[data-glass-motion=off]) :is(.page-heading, nav, .chrome-menu),
+:is(.keyboard-input,[data-glass-motion=off]) .chrome-more::details-content,
+:is(.keyboard-input,[data-glass-motion=off]) #itemSheet::backdrop { transition: none; }
 
 #reminder-setup { display: none; }
 .calendar-page #reminder-setup:not([hidden]) { display: flex; align-items: center; min-height: 44px; padding: 4px 2px; color: #285e62; font-size: .85rem; }
 
-/* The movable lens remains below the native button hit areas. */
+/* Only the decorative layer bends. Its hit areas and labels stay on the grid. */
 nav[aria-label="工作站页面"]{
-  --tab-width:calc((100% - 18px)/5);isolation:isolate;border-color:#d0e3e8;
-  background:transparent;backdrop-filter:none;
-  box-shadow:inset 0 1px 0 #fff,inset 0 -1px 2px #51777f61,0 5px 18px #193f512b;
+  --tab-width:calc((100% - 18px)/5);isolation:isolate;border-color:#c1d8df;
+  background:#edf6f8;box-shadow:var(--glass-shadow);
 }
-nav[aria-label="工作站页面"]::before{content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;
-  background:linear-gradient(130deg,#f8ffffbd,#d5e9ec79 52%,#e8f2f4b0);backdrop-filter:blur(1.5px) saturate(1.2)}
-.dock-lens{pointer-events:none;position:absolute;top:5px;bottom:5px;left:5px;width:var(--tab-width);border-radius:24px;
+html[data-glass]:not([data-glass=static]) nav[aria-label="工作站页面"]{background:transparent}
+nav[aria-label="工作站页面"]::before{
+  content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;
+  background:linear-gradient(130deg,#f8ffffed,#d5e9ecc9 52%,#e8f2f4e6);
+  box-shadow:inset 0 1px 1px var(--glass-rim);
+}
+html[data-glass=full] nav[aria-label="工作站页面"]::before{
+  background:var(--glass-gleam),linear-gradient(130deg,#f8ffffbd,#d5e9ec79 52%,#e8f2f4b0);
+  backdrop-filter:blur(1.5px) saturate(1.2);
+}
+.dock-lens{
+  pointer-events:none;position:absolute;top:5px;bottom:5px;left:5px;width:var(--tab-width);border-radius:999px;
   background:linear-gradient(153deg,#f2ffff98,#a8dddf63 50%,#87c3cb99 85%,#d0f1edc7);
   box-shadow:inset 1px 2px 2px #fff,inset -1px -2px 3px #3974838c,0 2px 4px #20485844;
   transform:translateX(calc(var(--dock-index,0)*(100% + 2px)));
 }
-nav.optical-dock .dock-lens{backdrop-filter:url(#dock-rim) saturate(1.25)}
+html[data-glass=full] nav.optical-dock .dock-lens{backdrop-filter:url(#dock-rim) saturate(1.25)}
+/* A broad contact shadow bridges the loose lens and the plate while dragging. */
+html[data-glass=full] .dock-lens::before{
+  content:"";position:absolute;inset:0;border-radius:inherit;
+  background:linear-gradient(168deg,#ffffffb8,transparent 32% 70%,#e9ffff9c);
+  box-shadow:0 1px 9px 3px #408c9754,inset 0 -1px 2px #fcffffce;
+  opacity:.32;
+}
+html[data-glass=full] .dock-lens.tracking::before{opacity:1}
 nav[aria-label="工作站页面"] button[aria-pressed=true]{background:transparent;color:#073f50}
 html.touch-input nav[aria-label="工作站页面"] button[data-touch-pressed]{background:#669eab39}
 @media(prefers-reduced-motion:no-preference){
-  html:not(.keyboard-input) .dock-lens:not(.tracking){transition:transform 180ms var(--ease-out)}
+  html[data-glass-motion=on]:not(.keyboard-input) .dock-lens:not(.tracking){
+    transition:transform 235ms var(--glass-spring);
+  }
+  html[data-glass-motion=on]:not(.keyboard-input) .dock-lens::before{transition:opacity 150ms var(--ease-out)}
+  html[data-glass-motion=on]:not(.keyboard-input) :is(.glass-action,.chrome-more>summary,.chrome-attention){
+    transition:scale 155ms var(--glass-spring);
+  }
+  html[data-glass-motion=on]:not(.keyboard-input) :is(.glass-action,.chrome-more>summary,.chrome-attention)[data-touch-pressed]{
+    scale:.965;transition-duration:65ms;
+  }
 }
 html{background:#eff5f6}
-.page-heading .chrome-title,.chrome-more>summary,.chrome-attention{
-  background:linear-gradient(145deg,#fffffff5,#d8ebebad);border-color:#f9ffff;
-  box-shadow:inset 0 -1px 2px #52858e4d,0 2px 7px #163e4a17;backdrop-filter:blur(8px)
+.page-heading :is(.chrome-title,.chrome-more>summary,.chrome-menu,.chrome-attention){
+  background:var(--glass-pane);border-color:#f9ffff;box-shadow:inset 0 1px 1px var(--glass-rim),var(--glass-shadow);
+  backdrop-filter:blur(var(--glass-blur)) saturate(1.15);
+}
+html[data-glass=full] :is(.chrome-title,.chrome-more>summary,.chrome-menu){
+  background:var(--glass-gleam),var(--glass-pane);
+}
+.page-heading .chrome-menu{
+  background-color:#f9fdffe8;
+  box-shadow:inset 0 1px 1px var(--glass-rim),0 14px 36px -10px #2349585c,0 1px 4px #1b465214;
 }
 .priority,.utility{border-color:#d0dfe2;border-radius:17px}
+html[data-glass=full] #itemSheet::backdrop{background:#10293857;backdrop-filter:blur(3px)}
+/* Reading, selection and IME areas stay opaque throughout the sheet transition. */
+.sheet-panel{
+  border-color:#f8ffff;border-radius:25px 25px 0 0;
+  background:linear-gradient(#ebf7f9,#fbfdfe 48px);
+  box-shadow:inset 0 1px 1px var(--glass-rim),0 -6px 32px #17384b29;
+  padding-bottom:calc(20px + env(safe-area-inset-bottom,0px));
+}
+@media(min-width:620px){.sheet-panel{border-radius:22px}}
+.sheet-head .glass-action,.shortcuts .glass-action,.week .lab-toggle{
+  background:linear-gradient(155deg,#fff,#e8f2f5);border:1px solid #c8dde3;border-radius:16px;
+  color:#144c60;box-shadow:inset 0 1px white,0 2px 5px #17424e0c;
+}
+.sheet-head .glass-action{border-radius:24px;min-width:64px}
 .chrome-attention{min-height:44px}
-.chrome-attention.update-lens{overflow:hidden;position:relative;min-height:44px;width:72px;padding:0;border-radius:999px;
-  background:linear-gradient(150deg,#dbfaf3,#9dd6d7 68%,#c6efeb);color:#0c454c;font-weight:700}
+.chrome-attention.update-lens{
+  overflow:hidden;position:relative;min-height:44px;width:72px;padding:0;border-radius:999px;
+  background:linear-gradient(150deg,#dbfaf3,#9dd6d7 68%,#c6efeb);color:#0c454c;font-weight:700;
+}
+html[data-glass=full] .chrome-attention.update-lens{
+  background:var(--glass-gleam),linear-gradient(150deg,#dbfaf3,#9dd6d7 68%,#c6efeb);
+}
 .badge-window{position:absolute;inset:0;display:grid;align-items:center;overflow:hidden;border-radius:inherit;pointer-events:none}
-.badge-track{display:flex;width:max-content;line-height:1;white-space:nowrap}
+.badge-track{display:flex;width:max-content;line-height:1;white-space:nowrap;justify-self:center}
 .badge-track>span{padding-inline:7px}
 .update-lens .badge-track>span~span{display:none}
-.update-lens .badge-track{justify-self:center}
 @media(prefers-reduced-motion:no-preference) and (prefers-contrast:no-preference) and (forced-colors:none){
-  .update-lens.optical-badge .badge-window{filter:url(#badge-rim)}
-  .update-lens .badge-track{justify-self:start;animation:badge-flow 4s linear infinite}
-  .update-lens .badge-track>span~span{display:inline}
+  html[data-glass=full][data-glass-motion=on]:not(.keyboard-input) .update-lens.optical-badge .badge-window{filter:url(#badge-rim)}
+  html[data-glass=full][data-glass-motion=on]:not(.keyboard-input) .update-lens .badge-track{
+    justify-self:start;animation:badge-flow 4s linear infinite;animation-play-state:var(--badge-play,running);
+  }
+  html[data-glass=full][data-glass-motion=on]:not(.keyboard-input) .update-lens .badge-track>span~span{display:inline}
   @keyframes badge-flow{to{transform:translateX(-33.333333%)}}
-  :is(.app-background,.chrome-away,.sheet-open) .update-lens .badge-track{animation-play-state:paused}
+  :is(.app-background,.chrome-away,.sheet-open){--badge-play:paused}
 }
-@media(prefers-reduced-transparency:reduce){
-  nav[aria-label="工作站页面"]{background:linear-gradient(130deg,#f3ffff,#d4e7e9);backdrop-filter:none}
-  nav[aria-label="工作站页面"]::before{display:none}
-  nav.optical-dock .dock-lens{backdrop-filter:none;background:linear-gradient(150deg,#efffff,#92c6c9)}
-  .page-heading .chrome-title,.chrome-more>summary,.chrome-attention{background:#f4fafa;backdrop-filter:none}
+html[data-glass=static] .chrome-edge,html[data-glass=static] nav[aria-label="工作站页面"]::before{display:none}
+html[data-glass=static] .dock-lens{background:#c4e4e7;box-shadow:none}
+html[data-glass=static] .page-heading :is(.chrome-title,.chrome-more>summary,.chrome-attention,.chrome-menu){
+  background:#f9fdff;backdrop-filter:none;border-color:#cadce3;box-shadow:none;
 }
+html[data-glass=static] .sheet-panel{background:#fbfdfe;box-shadow:none}
 @media(prefers-contrast:more),(forced-colors:active){
-  nav[aria-label="工作站页面"],.page-heading .chrome-title,.chrome-more>summary,.chrome-attention{background:Canvas;color:CanvasText;backdrop-filter:none;border:1px solid CanvasText}
-  nav[aria-label="工作站页面"]::before{display:none}
-  nav.optical-dock .dock-lens,.dock-lens{background:Canvas;backdrop-filter:none;box-shadow:inset 0 0 0 2px currentColor}
+  html[data-glass] nav[aria-label="工作站页面"],
+  html[data-glass] .page-heading :is(.chrome-title,.chrome-more>summary,.chrome-attention,.chrome-menu),
+  html[data-glass] .sheet-panel,.chrome-menu #glassPreference{
+    background:Canvas;color:CanvasText;backdrop-filter:none;border:1px solid CanvasText;box-shadow:none;
+  }
+  html[data-glass] .dock-lens{background:Canvas;box-shadow:inset 0 0 0 2px CanvasText}
+  nav button[aria-pressed=true]{outline:2px solid Highlight;outline-offset:-2px}
 }

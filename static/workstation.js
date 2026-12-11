@@ -2,8 +2,107 @@
 (() => {
   "use strict";
   const svgNS = "http://www.w3.org/2000/svg";
-  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
-  const opaque = matchMedia("(prefers-reduced-transparency: reduce), (forced-colors: active)");
+  // User preference and effective rendering are separate. A temporary system
+  // override never erases the chosen tier. Both hosts load this code locally.
+  const reducedMotion=matchMedia("(prefers-reduced-motion: reduce)");
+  const opaque=matchMedia("(prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active)");
+  const appearanceKey="station-glass-appearance";
+  let effective="static", animateGlass=false;
+  const glassMode=()=>effective;
+  const glassMotion=()=>animateGlass;
+  function resolveGlass(preference,restrict,blur,lens){
+    if(restrict || !blur || preference==="static")return "static";
+    return preference==="light" || !lens ? "light" : "full";
+  }
+  function setupMaterial(){
+    const root=document.documentElement;
+    const select=document.getElementById("glassPreference");
+    const status=document.querySelector("[data-glass-status]");
+    const normalise=value=>["light","static"].includes(value)?value:"full";
+    let preference="full",temporary=false;
+    try{preference=normalise(localStorage.getItem(appearanceKey));}catch{temporary=true;}
+    const blur=!!window.CSS?.supports("backdrop-filter","blur(1px)");
+    // Some engines parse url() without painting it. Older Android WebViews
+    // expose the Chrome token but omit UA Client Hints.
+    const ua=window.navigator;
+    const blink=ua?.userAgentData?.brands?.some(item=>item.brand==="Chromium") ||
+      /(?:Chrome|Chromium)\//.test(ua?.userAgent||"");
+    const lens=blur && blink && !!window.SVGFEDisplacementMapElement &&
+      CSS.supports("backdrop-filter","url(#dock-rim)");
+    function update(){
+      const mode=resolveGlass(preference,opaque.matches,blur,lens);
+      const motion=mode!=="static" && !reducedMotion.matches;
+      const changed=effective!==mode || animateGlass!==motion;
+      effective=mode;animateGlass=motion;
+      root.dataset.glass=mode;
+      root.dataset.glassMotion=motion?"on":"off";
+      if(select)select.value=preference;
+      if(status){
+        const messages=[];
+        if(mode!==preference)messages.push(opaque.matches?"已按系统设置使用静态效果":
+          mode==="light"?"当前环境使用轻量效果":"当前环境使用静态效果");
+        else if(!motion && mode!=="static")messages.push("已按系统设置减少动态效果");
+        if(temporary)messages.push("仅本次生效");
+        status.textContent=messages.join(" · ");
+        status.hidden=!messages.length;
+      }
+      if(changed)window.dispatchEvent(new Event("stationglasschange"));
+    }
+    select?.addEventListener("change",()=>{
+      preference=normalise(select.value);
+      try{localStorage.setItem(appearanceKey,preference);temporary=false;}catch{temporary=true;}
+      update();
+    });
+    window.addEventListener("storage",event=>{
+      if(event.key===appearanceKey || event.key===null){
+        preference=normalise(event.newValue);update();
+      }
+    });
+    for(const media of [opaque,reducedMotion])media.addEventListener("change",update);
+    update();
+  }
+
+  // Paint only the last pointer sample of a frame. Never capture a gesture,
+  // request a screenshot, or keep a loop running when the pointer rests.
+  function trackLight(){
+    let target=null, frame=0, x=0, y=0;
+    function reset(){
+      if(frame)cancelAnimationFrame(frame);
+      frame=0;
+      if(target){
+        target.style.removeProperty("--glass-x");
+        target.style.removeProperty("--glass-y");
+        target=null;
+      }
+    }
+    function paint(){
+      frame=0;
+      if(!target?.isConnected || document.hidden)return reset();
+      const rect=target.getBoundingClientRect();
+      if(!rect.width || !rect.height)return reset();
+      const percent=v=>Math.round(Math.max(0,Math.min(1,v))*100)+"%";
+      target.style.setProperty("--glass-x",percent((x-rect.left)/rect.width));
+      target.style.setProperty("--glass-y",percent((y-rect.top)/rect.height));
+    }
+    function point(event){
+      if(!event.isPrimary || !glassMotion() || glassMode()!=="full" || document.hidden)return;
+      const next=event.target.closest?.("[data-glass-light],.top-tools") || null;
+      if(target!==next)reset();
+      if(!next)return;
+      target=next;x=event.clientX;y=event.clientY;
+      if(!frame)frame=requestAnimationFrame(paint);
+    }
+    const watch={capture:true,passive:true};
+    for(const type of ["pointerdown","pointermove"])document.addEventListener(type,point,watch);
+    document.addEventListener("pointerout",e=>{
+      if(target && !target.contains(e.relatedTarget))reset();
+    },watch);
+    for(const type of ["pointercancel","pointerup","keydown","visibilitychange"])
+      document.addEventListener(type,reset,watch);
+    window.addEventListener("blur",reset);
+    window.addEventListener("stationglasschange",reset);
+  }
+
   const svg = (name, attrs) => {
     const element = document.createElementNS(svgNS, name);
     Object.entries(attrs).forEach(([key, value]) => element.setAttribute(key, value));
@@ -12,7 +111,9 @@
 
   // Encode the normal of a rounded glass rim. Neutral pixels in the centre
   // leave the backdrop alone. Rebuild only when the physical shape changes.
-  function lensMap(width, height, radius, density=1) {
+  function lensMap(width, height, radius, density=1, profile="badge") {
+    if(!Number.isFinite(width+height+radius+density) || width<=0 || height<=0 ||
+       radius<=0 || density<=0 || width*height>2000000)return null;
     const canvas = document.createElement("canvas");
     canvas.width = width;
     canvas.height = height;
@@ -30,12 +131,65 @@
         const p = 4 * (y * width + x);
         map.data[p] = 128 - nx * bend;
         map.data[p + 1] = 128 - ny * bend;
+        // Preserve the rounded ends and relax the straight runs. Use the
+        // long axis of the control, leaving the separate text lens intact.
+        if(bend && profile!=="badge"){
+          const long=profile==="dock"?nx:ny;
+          const along=long*long/(distance*distance);
+          const flat=profile==="dock" ? .25 : .42;
+          const weight=flat+(1-flat)*along;
+          map.data[p]=128+(map.data[p]-128)*weight;
+          map.data[p+1]=128+(map.data[p+1]-128)*weight;
+        }
         map.data[p + 2] = 128;
         map.data[p + 3] = 255;
       }
     }
     ctx.putImageData(map, 0, 0);
     return canvas.toDataURL();
+  }
+
+  // Bind a single filter to a stable surface. Sliding the cursor never
+  // regenerates its texture. Suspend the filter in both cheaper modes.
+  function installRim(surface,reference,id,profile,className,strength){
+    let image,shape="",pending=0;
+    function refresh(){
+      pending=0;
+      if(glassMode()!=="full"){
+        surface.classList.remove(className);
+        return;
+      }
+      const w=reference.offsetWidth,h=reference.offsetHeight;
+      if(!w || !h)return;
+      const r=profile==="dock" ? Math.min(w,h)/2 :
+        Math.min(w/2,h/2,parseFloat(getComputedStyle(surface).borderTopLeftRadius)||0);
+      const next=[w,h,r].join("/");
+      if(next!==shape){
+        const map=lensMap(w,h,r,1,profile);
+        if(!map){surface.classList.remove(className);return;}
+        if(!image){
+          const filter=svg("filter",{id,x:"0",y:"0",width:"100%",height:"100%","color-interpolation-filters":"sRGB"});
+          image=svg("feImage",{preserveAspectRatio:"none",result:"normals"});
+          filter.append(image,svg("feDisplacementMap",{in:"SourceGraphic",in2:"normals",
+            scale:strength,xChannelSelector:"R",yChannelSelector:"G"}));
+          const defs=svg("svg",{width:"0",height:"0","aria-hidden":"true",focusable:"false",class:"glass-defs"});
+          defs.append(filter);document.body.appendChild(defs);
+        }
+        // Zero-sized SVG definitions need explicit CSS dimensions for feImage.
+        image.setAttribute("width",w);
+        image.setAttribute("height",h);
+        image.setAttribute("href",map);
+        shape=next;
+      }
+      surface.classList.add(className);
+    }
+    function schedule(){
+      if(!pending)pending=requestAnimationFrame(refresh);
+    }
+    if(window.ResizeObserver)new ResizeObserver(schedule).observe(reference);
+    else window.addEventListener("resize",schedule);
+    window.addEventListener("stationglasschange",schedule);
+    refresh();
   }
 
   function mount(nav) {
@@ -51,13 +205,7 @@
     const selected = () => nav.querySelector('[aria-current="page"], [aria-pressed="true"]');
     const controls = buttons();
     if (!controls.length) return;
-    const filter = svg("filter", {id:"station-glass-rim", x:"0", y:"0", width:"100%", height:"100%", "color-interpolation-filters":"sRGB"});
-    const image = svg("feImage", {x:"0", y:"0", width:"100%", height:"100%", preserveAspectRatio:"none", result:"normals"});
-    filter.append(image, svg("feDisplacementMap", {in:"SourceGraphic", in2:"normals", scale:"20", xChannelSelector:"R", yChannelSelector:"G"}));
-    const defs = svg("svg", {width:"0", height:"0", "aria-hidden":"true", focusable:"false", class:"glass-defs"});
-    defs.appendChild(filter);
-    document.body.appendChild(defs);
-    let previousShape = "", resizing = 0;
+    installRim(panel,panel,"station-glass-rim",vertical?"rail":"dock","refracts",20);
     let drag = null, ignoreClick = false;
 
     let slide, requestedControl=null;
@@ -71,20 +219,32 @@
       slide=null;
     }
     document.addEventListener("keydown",snap,true);
-    reducedMotion.addEventListener("change",snap);
+    window.addEventListener("stationglasschange",snap);
+    window.addEventListener("blur",snap);
     function follow(control) {
       if(!control || cursor.parentNode===control)return;
-      const animate=control===requestedControl && !reducedMotion.matches && cursor.animate;
+      const animate=control===requestedControl && glassMotion() && cursor.animate;
       const previous=animate && cursor.isConnected && cursor.getBoundingClientRect();
       requestedControl=null;
       slide?.cancel();
       control.prepend(cursor);
       if(!previous?.width)return;
       const next=cursor.getBoundingClientRect();
-      if(next.width && next.height)slide=cursor.animate([
-        {transformOrigin:"top left",transform:"translate("+(previous.left-next.left)+"px,"+(previous.top-next.top)+"px) scale("+(previous.width/next.width)+","+(previous.height/next.height)+")"},
-        {transformOrigin:"top left",transform:"none"}
-      ],{duration:210,easing:"cubic-bezier(.22,.88,.27,1)"});
+      if(!next.width || !next.height)return;
+      const dx=previous.left-next.left,dy=previous.top-next.top;
+      const frames=[{transformOrigin:"top left",
+        transform:"translate("+dx+"px,"+dy+"px) scale("+(previous.width/next.width)+","+(previous.height/next.height)+")",
+        easing:"cubic-bezier(.24,.72,.30,1)"}];
+      if(glassMode()==="full"){
+        // Sample the actual in-flight geometry above, so a second click
+        // starts at the visible position rather than the previous target.
+        const overshoot=v=>-Math.sign(v)*Math.min(Math.abs(v)*.04,3);
+        frames.push({offset:.76,transformOrigin:"center",
+          transform:"translate("+overshoot(dx)+"px,"+overshoot(dy)+"px) scale("+(vertical?"1.015,.974":".974,1.015")+")",
+          easing:"ease-out"});
+      }
+      frames.push({transformOrigin:"center",transform:"none"});
+      slide=cursor.animate(frames,{duration:glassMode()==="full"?238:160});
     }
     function position(){if(!drag || !drag.tracking)follow(selected());}
     function nearestAt(x){
@@ -93,27 +253,6 @@
         return distance<best.distance?{control:c,distance}:best;
       },{control:null,distance:Infinity}).control;
     }
-    function size() {
-      resizing = 0;
-      position();
-      const w = panel.offsetWidth, h = panel.offsetHeight;
-      if (!w || !h) return;
-      const radius = Math.min(w/2, h/2, parseFloat(getComputedStyle(nav).borderTopLeftRadius));
-      const shape = [w,h,radius].join("/");
-      const override = document.documentElement.classList.contains("glass-on");
-      if ((opaque.matches && !override) || !window.SVGFEDisplacementMapElement || !CSS.supports("backdrop-filter","url(#station-glass-rim)")) {
-        panel.classList.remove("refracts");
-        return;
-      }
-      if (shape !== previousShape) {
-        const map = lensMap(w,h,radius);
-        if (!map) return;
-        image.setAttribute("href",map);
-        previousShape = shape;
-      }
-      panel.classList.add("refracts");
-    }
-    function schedule() { if (!resizing) resizing = requestAnimationFrame(size); }
     nav.addEventListener("pointerdown", event => {
       if (!event.isPrimary || event.button !== 0) return;
       ignoreClick = false;
@@ -146,144 +285,173 @@
       if (ignoreClick && event.detail) { event.preventDefault(); event.stopImmediatePropagation(); ignoreClick=false; }
     },true);
     new MutationObserver(position).observe(nav,{subtree:true,attributes:true,attributeFilter:["aria-current","aria-pressed"]});
-    if (window.ResizeObserver) new ResizeObserver(schedule).observe(nav);
-    window.addEventListener("resize",schedule);
-    if(opaque.addEventListener)opaque.addEventListener("change",schedule);
-    else if(opaque.addListener)opaque.addListener(schedule);
-    const preference = document.getElementById("glassPreference");
-    if (preference) {
-      const key = "station-glass-appearance";
-      const syncPreference = enabled => {
-        document.documentElement.classList.toggle("glass-on",enabled);
-        preference.setAttribute("aria-pressed",String(enabled));
-        preference.textContent = enabled ? "玻璃效果已开启" : "开启玻璃效果";
-        schedule();
-      };
-      let stored = false;
-      try { stored = localStorage.getItem(key) === "on"; } catch (ignored) {}
-      syncPreference(stored);
-      preference.onclick = () => {
-        const enable = preference.getAttribute("aria-pressed") !== "true";
-        syncPreference(enable);
-        try { localStorage.setItem(key,enable ? "on" : "system"); } catch (ignored) {}
-      };
-    }
-    size();
+    position();
   }
 
-  // Keep most samples near the bevel, where the rate of magnification changes.
-  // The center is almost flat and can be sampled in one pass.
-  const refractionZones=[1,.97,.93,.88,.81,.71,.54];
-  const lensTextures=new Map();
-  function courseLens(density){
-    if(lensTextures.has(density))return lensTextures.get(density);
-    const width=240,height=154;
-    const canvas=document.createElement("canvas");
-    canvas.width=width*density;canvas.height=height*density;
-    const ctx=canvas.getContext("2d");
-    if(!ctx)return null;
+  // Home lens. Keep one scene (source and resting frame) across page rebuilds.
+  const lensWidth=240, lensHeight=154;
+  const fullZones=[1,.97,.93,.88,.81,.71,.54], lightZones=[1,.91,.72];
+  let cachedLens=null;
+  function courseScene(mode,density){
+    if(cachedLens?.mode===mode && cachedLens.density===density)return cachedLens;
+    const source=document.createElement("canvas"),rest=document.createElement("canvas");
+    source.width=rest.width=lensWidth*density;
+    source.height=rest.height=lensHeight*density;
+    const ctx=source.getContext("2d"),still=rest.getContext("2d");
+    if(!ctx || !still)return null;
     ctx.scale(density,density);
-    const sea=ctx.createLinearGradient(0,0,width,height);
+    const sea=ctx.createLinearGradient(0,0,lensWidth,lensHeight);
     sea.addColorStop(0,"#153a52");sea.addColorStop(.58,"#17586c");sea.addColorStop(1,"#367d83");
-    ctx.fillStyle=sea;ctx.fillRect(0,0,width,height);
+    ctx.fillStyle=sea;ctx.fillRect(0,0,lensWidth,lensHeight);
     for(let line=0;line<43;line++){
       const y=line*3.5-10;
       ctx.beginPath();ctx.moveTo(-8,y+24);
       ctx.bezierCurveTo(76,y+51,97,y-60,161,y-23);
       ctx.bezierCurveTo(196,y-2,221,y+14,254,y-18);
-      ctx.strokeStyle=line%6===0?"rgba(182,246,233,.63)":"rgba(170,236,229,.27)";
+      ctx.strokeStyle=line%6===0?"#b6f6e9a1":"#aaece545";
       ctx.lineWidth=line%6===0?1:.58;ctx.stroke();
     }
-    lensTextures.set(density,canvas);
-    return canvas;
+    const scene={source,rest,mode,density};
+    drawCourseLens(still,scene,0,0);
+    cachedLens=scene;
+    return scene;
   }
-  function drawCourseLens(canvas,source,dx,dy){
-    const width=240,height=154,ctx=canvas.getContext("2d");
-    const density=canvas.width/width;
-    ctx.setTransform(density,0,0,density,0,0);
-    ctx.drawImage(source,0,0,width,height);
+  function drawCourseLens(ctx,{source,mode,density},dx,dy){
+    const full=mode==="full";
     const x=153+dx,y=73+dy,rx=55,ry=45,angle=-.48;
+    ctx.setTransform(density,0,0,density,0,0);
+    ctx.drawImage(source,0,0,lensWidth,lensHeight);
     ctx.save();ctx.translate(x,y);ctx.rotate(angle);ctx.scale(rx,ry);
-    ctx.shadowColor="#031c3899";ctx.shadowBlur=12*density;ctx.shadowOffsetY=7*density;
+    ctx.shadowColor="#031c3899";ctx.shadowBlur=(full?11:5)*density;
+    ctx.shadowOffsetX=-dx*.28*density;ctx.shadowOffsetY=(7-dy*.24)*density;
     ctx.fillStyle="#173e54";ctx.beginPath();ctx.arc(0,0,1,0,2*Math.PI);ctx.fill();
     ctx.restore();
-    for(const radius of refractionZones){
+    // Keep the central sample stable and concentrate extra samples at the bevel.
+    for(const radius of full?fullZones:lightZones){
       const zoom=1.13+.42*Math.pow(radius,5);
       ctx.save();ctx.beginPath();ctx.ellipse(x,y,rx*radius,ry*radius,angle,0,2*Math.PI);ctx.clip();
       ctx.translate(x+4*radius,y-5*radius);ctx.scale(zoom,zoom);
-      ctx.drawImage(source,-x,-y,width,height);ctx.restore();
+      ctx.drawImage(source,-x,-y,lensWidth,lensHeight);ctx.restore();
     }
     ctx.save();ctx.translate(x,y);ctx.rotate(angle);ctx.scale(rx,ry);
-    const rim=ctx.createRadialGradient(0,0,.01,0,0,1);
-    for(const [at,color] of [[0,"#a4ece716"],[.72,"#dafdff19"],[.84,"#32637622"],[.92,"#15374c90"],[.965,"#c0f5f6c9"],[1,"#f5ffffdf"]])rim.addColorStop(at,color);
+    const rim=ctx.createRadialGradient(0,0,0,0,0,1);
+    rim.addColorStop(0,"#a4ece709");rim.addColorStop(.71,"#dafdff19");
+    rim.addColorStop(.87,"#18466755");rim.addColorStop(.925,"#12304e94");
+    rim.addColorStop(.968,"#a9f5efbe");rim.addColorStop(1,"#f5fffff2");
     ctx.fillStyle=rim;ctx.beginPath();ctx.arc(0,0,1,0,2*Math.PI);ctx.fill();
-    ctx.strokeStyle="#ffffffed";ctx.lineWidth=.035;ctx.beginPath();ctx.arc(0,0,.967,3.57,5.19);ctx.stroke();
+    // The key light and the opposing reflected edge move over the surface, independently
+    // of the refracted waves. Neither needs a second texture or an extra clip.
+    const phase=4.32+dx*.043+dy*.028;
+    const lx=Math.cos(phase),ly=Math.sin(phase);
+    if(full){
+      const sheen=ctx.createRadialGradient(lx*.75,ly*.75,0,lx*.75,ly*.75,.74);
+      sheen.addColorStop(0,"#f1ffff74");sheen.addColorStop(.42,"#dafcf728");
+      sheen.addColorStop(1,"#bbf4fe00");ctx.fillStyle=sheen;ctx.fill();
+    }
+    const edge=ctx.createLinearGradient(-lx,-ly,lx,ly);
+    edge.addColorStop(0,"#abffffcf");edge.addColorStop(.2,"#7cdbf200");
+    edge.addColorStop(.65,"#ffffff00");edge.addColorStop(1,"#fffffffa");
+    ctx.strokeStyle=edge;ctx.lineWidth=.041;ctx.beginPath();ctx.arc(0,0,.967,0,2*Math.PI);ctx.stroke();
     ctx.restore();
   }
   if(window.customElements)customElements.define("station-lens",class extends HTMLElement{
     connectedCallback(){
-      if(this.firstChild)return;
-      const bitmap=courseLens(Math.min(3,Math.max(1,window.devicePixelRatio||1)));
-      if(!bitmap)return;
-      const copy=document.createElement("canvas");
-      copy.width=bitmap.width;copy.height=bitmap.height;
-      drawCourseLens(copy,bitmap,0,0);this.append(copy);
+      if(this.events || !this.parentElement)return;
       const card=this.parentElement;
-      const events=new AbortController();
-      this.events=events;
-      let x=0,y=0,targetX=0,targetY=0,returning=false,lastFrame=0;
+      this.events=new AbortController();
+      const options={passive:true,signal:this.events.signal};
+      let ctx=null,scene=null,x=0,y=0,point=null,lastFrame=0;
+      const stop=()=>{
+        cancelAnimationFrame(this.frame);this.frame=0;
+        point=null;lastFrame=0;
+      };
+      const center=()=>{
+        stop();
+        if(ctx && (x || y) && !document.hidden)ctx.drawImage(scene.rest,0,0,lensWidth,lensHeight);
+        x=y=0;
+      };
+      const sync=()=>{
+        stop();x=y=0;
+        const mode=glassMode();
+        if(mode==="static"){
+          cachedLens=ctx=scene=null;
+          this.replaceChildren();
+          return;
+        }
+        if(document.hidden)return;
+        const max=mode==="full"?3:1.5;
+        const density=Math.min(max,Math.max(1,Math.round((window.devicePixelRatio||1)*2)/2));
+        const next=courseScene(mode,density);
+        if(!next)return;
+        if(!ctx){
+          const canvas=document.createElement("canvas");
+          ctx=canvas.getContext("2d");
+          if(!ctx)return;
+          this.append(canvas);
+        }
+        if(scene!==next){
+          scene=next;
+          ctx.canvas.width=scene.rest.width;ctx.canvas.height=scene.rest.height;
+          ctx.setTransform(density,0,0,density,0,0);
+        }
+        ctx.drawImage(scene.rest,0,0,lensWidth,lensHeight);
+      };
       const paint=time=>{
         this.frame=0;
-        const dt=lastFrame?Math.min(time-lastFrame,64):16;
+        if(!ctx || document.hidden || !glassMotion())return;
+        const oldX=x,oldY=y;
+        if(point){
+          const rect=card.getBoundingClientRect();
+          if(!rect.width || !rect.height){center();return;}
+          const relative=(v,min,size)=>Math.max(-.5,Math.min(.5,(v-min)/size-.5));
+          x=20*relative(point.x,rect.left,rect.width);
+          y=14*relative(point.y,rect.top,rect.height);
+          point=null;
+        }else{
+          const dt=lastFrame?Math.min(time-lastFrame,64):16;
+          const decay=Math.exp(-dt/34);
+          x*=decay;y*=decay;
+          if(Math.abs(x)+Math.abs(y)<.08){center();return;}
+          this.frame=requestAnimationFrame(paint);
+        }
         lastFrame=time;
-        const step=returning?1-Math.exp(-dt/34):1;
-        x+=(targetX-x)*step;y+=(targetY-y)*step;
-        if(Math.abs(x-targetX)+Math.abs(y-targetY)<.08){x=targetX;y=targetY;}
-        drawCourseLens(copy,bitmap,x,y);
-        if(x!==targetX || y!==targetY)this.frame=requestAnimationFrame(paint);
-        else lastFrame=0;
-      };
-      const queue=(dx,dy,reset)=>{
-        targetX=dx;targetY=dy;returning=reset;
-        if(!this.frame && (x!==dx || y!==dy))this.frame=requestAnimationFrame(paint);
+        if(x!==oldX || y!==oldY)drawCourseLens(ctx,scene,x,y);
       };
       const move=e=>{
-        if(!e.isPrimary || reducedMotion.matches)return;
-        const box=card.getBoundingClientRect();
-        if(box.width && box.height)queue(20*((e.clientX-box.left)/box.width-.5),14*((e.clientY-box.top)/box.height-.5),false);
+        if(!ctx || !e.isPrimary || document.hidden || !glassMotion())return;
+        point={x:e.clientX,y:e.clientY};
+        if(!this.frame)this.frame=requestAnimationFrame(paint);
       };
-      for(const type of ["pointermove","pointerdown"])card.addEventListener(type,move,{passive:true,signal:events.signal});
-      const release=()=>queue(0,0,true);
-      for(const type of ["pointerleave","pointercancel","pointerup"])card.addEventListener(type,release,{passive:true,signal:events.signal});
-      const center=()=>{
-        cancelAnimationFrame(this.frame);this.frame=0;lastFrame=0;
-        if(x || y)drawCourseLens(copy,bitmap,0,0);
-        x=y=targetX=targetY=0;
+      const release=e=>{
+        if(!ctx || !e.isPrimary || document.hidden || !glassMotion())return;
+        point=null;lastFrame=0;
+        if(!x && !y){stop();return;}
+        if(!this.frame)this.frame=requestAnimationFrame(paint);
       };
-      reducedMotion.addEventListener("change",center,{signal:events.signal});
-      document.addEventListener("visibilitychange",()=>{if(document.hidden)center();},{signal:events.signal});
+      for(const type of ["pointermove","pointerdown"])card.addEventListener(type,move,options);
+      for(const type of ["pointerleave","pointercancel","pointerup"])card.addEventListener(type,release,options);
+      window.addEventListener("blur",center,options);
+      window.addEventListener("stationglasschange",sync,options);
+      document.addEventListener("visibilitychange",sync,options);
+      sync();
     }
     disconnectedCallback(){
-      this.events?.abort();cancelAnimationFrame(this.frame);this.frame=0;this.replaceChildren();
+      this.events?.abort();this.events=null;
+      cancelAnimationFrame(this.frame);this.frame=0;
+      this.replaceChildren();
     }
   });
+  // End home lens.
+
   function dockRim(nav){
-    if(!window.ResizeObserver || !CSS.supports("backdrop-filter","url(#dock-rim)"))return;
     const tab=nav.querySelector("button");
-    if(!tab)return;
-    const filter=svg("filter",{id:"dock-rim",x:"0",y:"0",width:"100%",height:"100%","color-interpolation-filters":"sRGB"});
-    const image=svg("feImage",{width:"100%",height:"100%",preserveAspectRatio:"none",result:"rim"});
-    filter.append(image,svg("feDisplacementMap",{in:"SourceGraphic",in2:"rim",scale:"17",xChannelSelector:"R",yChannelSelector:"G"}));
-    const defs=svg("svg",{width:"0",height:"0","aria-hidden":"true",class:"glass-defs"});
-    defs.append(filter);document.body.append(defs);
-    new ResizeObserver(()=>{
-      const w=tab.offsetWidth,h=tab.offsetHeight;
-      if(!w || !h)return;
-      const map=lensMap(w,h,h/2);
-      if(map){image.setAttribute("href",map);nav.classList.add("optical-dock");}
-    }).observe(tab);
+    if(tab)installRim(nav,tab,"dock-rim","dock","optical-dock",17);
   }
-  window.stationGlass={mount,dockRim,lensMap};
+  window.stationGlass={mount,dockRim,lensMap,mode:glassMode,motion:glassMotion};
+  if(typeof document!=="undefined"){
+    setupMaterial();
+    trackLight();
+  }
 })();
 
 /* Shared presentation of published items. Compatible with the offline Android WebView. */
@@ -456,7 +624,7 @@
     const key=page();
     document.title=pages[key][0]+' · 知行工作站';
     el('crumb').textContent=pages[key][0];
-    el('sectionIcon').innerHTML=key==='home' ? '<span class="pen">&#xE70F;</span>' : icon(pages[key][1]);
+    el('sectionIcon').innerHTML=icon(pages[key][1]);
     const nav=el('nav');
     if(!nav.querySelector('a')){
       nav.innerHTML=Object.entries(pages).map(([id,[name,symbol]])=>

@@ -22,11 +22,11 @@ window.stationChrome = (() => {
     if(dock.hasPointerCapture(id))dock.releasePointerCapture(id);
   }
   dock.addEventListener("pointerdown",event=>{
-    if(!event.isPrimary || event.button!==0 || reduced.matches || !event.target.closest("button"))return;
+    if(!event.isPrimary || event.button!==0 || !stationGlass.motion() || reduced.matches || !event.target.closest("button"))return;
     const tabs=dock.querySelectorAll("button");
     const first=tabs[0].getBoundingClientRect(),last=tabs[tabs.length-1].getBoundingClientRect();
     drag={id:event.pointerId,x:event.clientX,y:event.clientY,center:first.left+first.width/2,
-      travel:last.left-first.left,tracking:false};
+      travel:last.left-first.left,lastX:event.clientX,lastTime:event.timeStamp,tracking:false};
   },{passive:true});
   dock.addEventListener("pointermove",event=>{
     if(!drag || event.pointerId!==drag.id)return;
@@ -35,17 +35,23 @@ window.stationChrome = (() => {
       if(Math.max(dx,dy)<6)return;
       if(dy>=dx){releaseDock(event);return;}
       drag.tracking=true;
+      if(contact?.id===drag.id){contact.valid=false;clearPress();}
       dock.setPointerCapture(event.pointerId);
       dockLens.classList.add("tracking");
     }
     const offset=Math.min(drag.travel,Math.max(0,event.clientX-drag.center));
-    dockLens.style.transform="translateX("+offset+"px)";
+    // Keep the centre exactly under the finger. Only distort the decorative layer.
+    const speed=Math.abs(event.clientX-drag.lastX)/Math.max(8,event.timeStamp-drag.lastTime);
+    const stretch=stationGlass.mode()==="full" ? 1+Math.min(.075,speed*.055) : 1;
+    drag.lastX=event.clientX;drag.lastTime=event.timeStamp;
+    dockLens.style.transform="translateX("+offset+"px) scale("+stretch+","+(1/stretch)+")";
   },{passive:true});
   for(const type of ["pointerup","pointercancel"])dock.addEventListener(type,releaseDock);
   dock.addEventListener("lostpointercapture",event=>{if(event.target===dock)releaseDock(event);});
   dock.addEventListener("pointerleave",event=>{if(!drag?.tracking)releaseDock(event);});
   window.addEventListener("blur",()=>releaseDock());
-  reduced.addEventListener("change",()=>releaseDock());
+  window.addEventListener("resize",()=>releaseDock());
+  window.addEventListener("stationglasschange",()=>{releaseDock();updateBadgeOptics();});
   const editor = "textarea,input:not([type]),input:is([type=text],[type=search],[type=email],[type=tel],[type=url],[type=password],[type=number]),[contenteditable=true]";
   let pageKey = "", hideAfter = 76, lastY = window.scrollY, travel = 0;
   let lastTouch = -Infinity;
@@ -53,7 +59,7 @@ window.stationChrome = (() => {
 
   // Chromium can retarget a near miss to a nearby link/button and even change click coordinates.
   // Observe the original touch, then let the browser deliver its click only for the actual control.
-  const actionSelector="button:not(:disabled),a[href],summary,[role=button]";
+  const actionSelector="button:not(:disabled),a[href],summary,[role=button],#glassPreference";
   let contact=null;
   const actionAt=e=>document.elementFromPoint(e.clientX,e.clientY)?.closest(actionSelector);
   function clearPress(){
@@ -171,11 +177,16 @@ window.stationChrome = (() => {
   // Displace only the painted text in a stationary lens, leaving the hit box and label intact.
   let badgeImage=null, badgeSize="";
   function updateBadgeOptics(){
-    if(!notice.classList.contains("update-lens") || notice.hidden || !window.SVGFEDisplacementMapElement)return;
+    if(!notice.classList.contains("update-lens") || notice.hidden || stationGlass.mode()!=="full" ||
+       !stationGlass.motion() || !window.SVGFEDisplacementMapElement){
+      notice.classList.remove("optical-badge");
+      return;
+    }
     const width=notice.clientWidth,height=notice.clientHeight;
     const density=Math.min(3,window.devicePixelRatio || 1);
     const size=[width,height,density].join("/");
-    if(!width || !height || badgeSize===size)return;
+    if(!width || !height)return;
+    if(badgeSize===size){notice.classList.add("optical-badge");return;}
     const map=stationGlass.lensMap(Math.round(width*density),Math.round(height*density),height*density/2,density);
     if(!map)return;
     if(!badgeImage){
@@ -186,16 +197,19 @@ window.stationChrome = (() => {
       const filter=document.createElementNS(ns,"filter");
       for(const [key,value] of Object.entries({id:"badge-rim",x:"0",y:"0",width:"100%",height:"100%","color-interpolation-filters":"sRGB"}))filter.setAttribute(key,value);
       badgeImage=document.createElementNS(ns,"feImage");
-      for(const [key,value] of Object.entries({width:"100%",height:"100%",preserveAspectRatio:"none",result:"normals"}))badgeImage.setAttribute(key,value);
+      for(const [key,value] of Object.entries({preserveAspectRatio:"none",result:"normals"}))badgeImage.setAttribute(key,value);
       const bend=document.createElementNS(ns,"feDisplacementMap");
       for(const [key,value] of Object.entries({in:"SourceGraphic",in2:"normals",scale:"9",xChannelSelector:"R",yChannelSelector:"G"}))bend.setAttribute(key,value);
       filter.append(badgeImage,bend);defs.append(filter);document.body.append(defs);
     }
+    // Percentages can resolve against the zero-size SVG viewport on some WebViews.
+    badgeImage.setAttribute("width",width);
+    badgeImage.setAttribute("height",height);
     badgeImage.setAttribute("href",map);
     badgeSize=size;
     notice.classList.add("optical-badge");
   }
-  new ResizeObserver(updateBadgeOptics).observe(notice);
+  if(window.ResizeObserver)new ResizeObserver(updateBadgeOptics).observe(notice);
   const syncVisibility=()=>{
     root.classList.toggle("app-background",document.hidden);
     if(document.hidden)releaseDock();
@@ -252,6 +266,7 @@ window.stationChrome = (() => {
   document.addEventListener("touchmove",()=>{if(root.classList.contains("editing"))anchor=null;},{passive:true});
   document.addEventListener("keydown",e=>{
     root.classList.add("keyboard-input");root.classList.remove("touch-input");lastTouch=-Infinity;
+    releaseDock();
     if (e.key==="Tab") reveal();
     if (e.key==="Escape" && closeMenu()) e.preventDefault();
   },true);

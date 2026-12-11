@@ -60,16 +60,24 @@ button.hero-record{display:block;width:100%;text-align:left;overflow-wrap:break-
 </head><body>
 <div class="chrome-edge chrome-top" aria-hidden="true"></div>
 <header class="page-heading">
-  <div class="chrome-title"><h1></h1><small id="day-label"></small></div>
+  <div class="chrome-title" data-glass-light><h1></h1><small id="day-label"></small></div>
   <div class="chrome-actions">
-    <button type="button" id="chrome-notice" class="chrome-attention" aria-controls="chrome-more" hidden></button>
+    <button type="button" id="chrome-notice" class="chrome-attention" data-glass-light aria-controls="chrome-more" hidden></button>
     <details id="chrome-more" class="chrome-more">
-      <summary aria-label="更多操作"><span aria-hidden="true">•••</span></summary>
-      <div class="chrome-menu">
+      <summary aria-label="更多操作" data-glass-light><span aria-hidden="true">•••</span></summary>
+      <div class="chrome-menu" data-glass-light>
         <p id="chrome-status"></p>
         <a href="zhixing://refresh">立即刷新</a>
         <a href="zhixing://class-reminders">课前提醒<small id="reminder-mode"></small></a>
         <a href="zhixing://device">设备与同步</a>
+        <label class="glass-choice">玻璃效果
+          <select id="glassPreference" aria-label="玻璃效果" aria-describedby="glass-status">
+            <option value="full">完整</option>
+            <option value="light">轻量</option>
+            <option value="static">静态</option>
+          </select>
+        </label>
+        <p id="glass-status" data-glass-status role="status" hidden></p>
         <a href="zhixing://update" id="chrome-update" hidden>安装新版</a>
       </div>
     </details>
@@ -78,7 +86,7 @@ button.hero-record{display:block;width:100%;text-align:left;overflow-wrap:break-
 <a id="reminder-setup" href="zhixing://class-reminders" hidden>开启课前 20 分钟通知 ›</a>
 <main class="content-stage"><div class="page"></div></main>
 <div class="chrome-edge chrome-bottom" aria-hidden="true"></div>
-<nav aria-label="工作站页面"></nav>
+<nav aria-label="工作站页面" data-glass-light></nav>
 <dialog id="itemSheet" aria-labelledby="sheetTitle"><div class="sheet-panel"></div></dialog>
 <!-- shared:timetable.js -->
 <!-- shared:reader-vendor/markdown-it.min.js -->
@@ -116,7 +124,7 @@ const reduceMotion=window.matchMedia("(prefers-reduced-motion: reduce)");
 const sheetOffset="translateY(24px)";
 let detailState=null,returnFocus=null,panelMotion=null,leaving=false;
 function canMoveSheet(){
-  return !reduceMotion.matches && !document.documentElement.classList.contains("keyboard-input") && !!sheetPanel.animate;
+  return stationGlass.motion() && !reduceMotion.matches && !document.documentElement.classList.contains("keyboard-input") && !!sheetPanel.animate;
 }
 function movePanel(from,to,duration){
   const easing=getComputedStyle(sheetPanel).getPropertyValue("--ease-out").trim();
@@ -141,10 +149,11 @@ window.closeStationSheet=function(animate=true){
   return true;
 };
 sheet.addEventListener("cancel",event=>{event.preventDefault();window.closeStationSheet(false);});
-reduceMotion.addEventListener("change",()=>{
-  if(!reduceMotion.matches)return;
+function settleSheetMotion(){
   if(leaving)finishSheet();else stopPanelMotion();
-});
+}
+window.addEventListener("stationglasschange",()=>{if(!stationGlass.motion())settleSheetMotion();});
+document.addEventListener("keydown",()=>{if(panelMotion)settleSheetMotion();},true);
 function didCloseSheet(){
   if(sheet.open || !detailState)return;
   detailState=null;

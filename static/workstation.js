@@ -300,16 +300,18 @@
     const ctx=source.getContext("2d"),still=rest.getContext("2d");
     if(!ctx || !still)return null;
     ctx.scale(density,density);
-    const sea=ctx.createLinearGradient(0,0,lensWidth,lensHeight);
-    sea.addColorStop(0,"#153a52");sea.addColorStop(.58,"#17586c");sea.addColorStop(1,"#367d83");
-    ctx.fillStyle=sea;ctx.fillRect(0,0,lensWidth,lensHeight);
-    for(let line=0;line<43;line++){
-      const y=line*3.5-10;
-      ctx.beginPath();ctx.moveTo(-8,y+24);
-      ctx.bezierCurveTo(76,y+51,97,y-60,161,y-23);
-      ctx.bezierCurveTo(196,y-2,221,y+14,254,y-18);
-      ctx.strokeStyle=line%6===0?"#b6f6e9a1":"#aaece545";
-      ctx.lineWidth=line%6===0?1:.58;ctx.stroke();
+    const charcoal=ctx.createLinearGradient(0,0,lensWidth,lensHeight);
+    charcoal.addColorStop(0,"#2b2926");charcoal.addColorStop(1,"#1b1917");
+    ctx.fillStyle=charcoal;ctx.fillRect(0,0,lensWidth,lensHeight);
+    // One cached set of interference contours. Typography is a separate HTML layer.
+    for(let line=0;line<=78;line++){
+      const t=line/78;
+      ctx.beginPath();
+      ctx.moveTo(-4,93+32*t);
+      ctx.bezierCurveTo(58,78+38*t,69+19*t,12+117*t,111+42*t,10+94*t);
+      ctx.bezierCurveTo(169+25*t,5+68*t,185,168-91*t,253,126-15*t);
+      ctx.strokeStyle="rgba(240,236,227,"+(.13+.44*Math.pow(Math.cos(t*6.4),6))+")";
+      ctx.lineWidth=.61;ctx.stroke();
     }
     const scene={source,rest,mode,density};
     drawCourseLens(still,scene,0,0);
@@ -322,22 +324,22 @@
     ctx.setTransform(density,0,0,density,0,0);
     ctx.drawImage(source,0,0,lensWidth,lensHeight);
     ctx.save();ctx.translate(x,y);ctx.rotate(angle);ctx.scale(rx,ry);
-    ctx.shadowColor="#031c3899";ctx.shadowBlur=(full?11:5)*density;
+    ctx.shadowColor="#14120f42";ctx.shadowBlur=(full?11:5)*density;
     ctx.shadowOffsetX=-dx*.28*density;ctx.shadowOffsetY=(7-dy*.24)*density;
-    ctx.fillStyle="#173e54";ctx.beginPath();ctx.arc(0,0,1,0,2*Math.PI);ctx.fill();
+    ctx.fillStyle="#23211f";ctx.beginPath();ctx.arc(0,0,1,0,2*Math.PI);ctx.fill();
     ctx.restore();
     // Keep the central sample stable and concentrate extra samples at the bevel.
     for(const radius of full?fullZones:lightZones){
-      const zoom=1.13+.42*Math.pow(radius,5);
+      const zoom=1.012+.07*Math.pow(radius,5);
       ctx.save();ctx.beginPath();ctx.ellipse(x,y,rx*radius,ry*radius,angle,0,2*Math.PI);ctx.clip();
       ctx.translate(x+4*radius,y-5*radius);ctx.scale(zoom,zoom);
       ctx.drawImage(source,-x,-y,lensWidth,lensHeight);ctx.restore();
     }
     ctx.save();ctx.translate(x,y);ctx.rotate(angle);ctx.scale(rx,ry);
     const rim=ctx.createRadialGradient(0,0,0,0,0,1);
-    rim.addColorStop(0,"#a4ece709");rim.addColorStop(.71,"#dafdff19");
-    rim.addColorStop(.87,"#18466755");rim.addColorStop(.925,"#12304e94");
-    rim.addColorStop(.968,"#a9f5efbe");rim.addColorStop(1,"#f5fffff2");
+    rim.addColorStop(0,"#e6e3d905");rim.addColorStop(.71,"#fffdf909");
+    rim.addColorStop(.87,"#48454020");rim.addColorStop(.925,"#1e1d1b2e");
+    rim.addColorStop(.968,"#d1ccc51c");rim.addColorStop(1,"#fffefc22");
     ctx.fillStyle=rim;ctx.beginPath();ctx.arc(0,0,1,0,2*Math.PI);ctx.fill();
     // The key light and the opposing reflected edge move over the surface, independently
     // of the refracted waves. Neither needs a second texture or an extra clip.
@@ -345,12 +347,12 @@
     const lx=Math.cos(phase),ly=Math.sin(phase);
     if(full){
       const sheen=ctx.createRadialGradient(lx*.75,ly*.75,0,lx*.75,ly*.75,.74);
-      sheen.addColorStop(0,"#f1ffff74");sheen.addColorStop(.42,"#dafcf728");
-      sheen.addColorStop(1,"#bbf4fe00");ctx.fillStyle=sheen;ctx.fill();
+      sheen.addColorStop(0,"#fcfaf415");sheen.addColorStop(.42,"#f9f5ee18");
+      sheen.addColorStop(1,"#f5f1ea00");ctx.fillStyle=sheen;ctx.fill();
     }
     const edge=ctx.createLinearGradient(-lx,-ly,lx,ly);
-    edge.addColorStop(0,"#abffffcf");edge.addColorStop(.2,"#7cdbf200");
-    edge.addColorStop(.65,"#ffffff00");edge.addColorStop(1,"#fffffffa");
+    edge.addColorStop(0,"#fbf8f01d");edge.addColorStop(.2,"#f8f5ef00");
+    edge.addColorStop(.65,"#ffffff00");edge.addColorStop(1,"#fffffe32");
     ctx.strokeStyle=edge;ctx.lineWidth=.041;ctx.beginPath();ctx.arc(0,0,.967,0,2*Math.PI);ctx.stroke();
     ctx.restore();
   }
@@ -542,8 +544,8 @@
 (() => {
   'use strict';
   const pages = {
-    home: ['今日','home'], diary:['今日日记','book'], study: ['学习中心','book'], projects: ['项目中心','folder'],
-    club: ['电科协工作台','users'], calendar: ['课表与实验','calendar'], knowledge: ['知识库与同步','layers']
+    home:['今日','home'],calendar:['课表与实验','calendar'],study:['学习中心','book'],
+    knowledge:['知识库与同步','layers'],projects:['项目中心','folder'],club:['电科协工作台','users'],diary:['今日日记','pencil']
   };
   const labels = {home:'今日',diary:'日记',study:'学习',projects:'项目',club:'电科协',calendar:'课表',knowledge:'知识库'};
   const paths = {
@@ -566,6 +568,12 @@
     search:'<circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/>', plus:'<path d="M12 4v16M4 12h16"/>',
     list:'<path d="M8 6h13M8 12h13M8 18h13M3 6h.1M3 12h.1M3 18h.1"/>',
     link:'<path d="m10 14 4-4m-5 1 3-3 3-3a4 4 0 0 1 6 6l-3 3M6 10l-3 3a4 4 0 0 0 6 6l4-4"/>',
+    moon:'<path d="M20.7 14.1A9 9 0 0 1 9.9 3.3 9 9 0 1 0 20.7 14.1Z"/>',
+    sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>',
+    pencil:'<path d="M14 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-9M10 14l1-4 8-8 3 3-8 8Z"/>',
+    side:'<rect x="2" y="3" width="20" height="18" rx="4"/><path d="M9 3v18"/>',
+    devices:'<rect x="2" y="4" width="13" height="12" rx="2"/><path d="M5 20h7m-4-4v4"/><rect x="15" y="9" width="7" height="12" rx="2"/>',
+    plus:'<path d="M5 12h14M12 5v14"/>',back:'<path d="M10 5l-7 7 7 7M3 12h18"/>',
     menu:'<path d="M3 6h18M3 12h18M3 18h18"/>'
   };
   const icon = (name) => '<svg aria-hidden="true" class="wi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+(paths[name]||paths.file)+'</svg>';
@@ -586,9 +594,23 @@
     if (!response.ok) throw Error(value.error || '本机服务读取失败。');
     return value;
   }
-  function toast(message) {
+  function toast(message, option) {
     const notice=el('toast');
     notice.textContent=message;
+    const dlg=el('dialog');
+    // Popovers outside an open modal are inert. Keep the undo button in its focus scope.
+    const host=dlg.open?dlg:document.body;
+    if(notice.parentNode!==host)host.append(notice);
+    if(option?.action){
+      const button=document.createElement('button');
+      button.type='button';button.textContent=option.label;
+      button.onclick=async ()=>{
+        button.disabled=true;
+        try{await option.action();if(button.isConnected)notice.classList.remove('on');}
+        catch(error){toast(error.message)}
+      };
+      notice.append(button);
+    }
     notice.classList.add('on');
     if (typeof notice.showPopover==='function') {
       notice.setAttribute('popover','manual');
@@ -596,29 +618,90 @@
     }
     clearTimeout(toastTimer);
     toastTimer=setTimeout(()=>{
-      notice.classList.remove('on');
+      notice.classList.remove('on');notice.replaceChildren();
       if (notice.hasAttribute('popover') && notice.matches(':popover-open')) notice.hidePopover();
-    },5500);
+    },option?8000:5500);
   }
+  // Keep the original, inert DOM nodes only for the life of a reading/search drill-down.
+  // This preserves selection, query ordering and scroll without adding private text to URLs.
+  const trail=[];
+  let origin, keyboard=false;
+  document.addEventListener('keydown',()=>keyboard=true,true);
+  document.addEventListener('pointerdown',()=>keyboard=false,true);
+  const focusItem=node=>node?.isConnected && node.focus({preventScroll:true});
   function modal(title,html) {
     modalSerial++;
-    const dlg=el('dialog');
-    const body=el('dialogBody');
-    const refocus=dlg.open && body.contains(document.activeElement);
+    const dlg=el('dialog'),body=el('dialogBody'),wasOpen=dlg.open;
+    if(!wasOpen){
+      trail.length=0;origin=document.activeElement;
+      dlg.toggleAttribute('data-animate',!keyboard);
+    }else{
+      const reader=body.querySelector('article[data-note-path]');
+      if(body.querySelector('#commandField') || reader && html.includes('data-note-path=')){
+        trail.push({nodes:Array.from(body.childNodes),top:dlg.scrollTop,focus:document.activeElement,
+          list:el('commandList')?.scrollTop||0});
+        if(trail.length>16)trail.shift();
+      }
+    }
+    el('dialogBack').hidden=trail.length===0;
     body.innerHTML='<h2 id="dialogTitle">'+esc(title)+'</h2>'+html;
-    if (!dlg.open) dlg.showModal();
-    else if(refocus)dlg.querySelector('.dialogClose').focus({preventScroll:true});
+    if(!wasOpen)dlg.showModal();
+    else focusItem(dlg.querySelector('.dialogClose'));
     dlg.scrollTop=0;
+  }
+  function back(){
+    if(!trail.length){close();return;}
+    modalSerial++;
+    const previous=trail.pop();
+    el('dialogBody').replaceChildren(...previous.nodes);
+    el('dialogBack').hidden=trail.length===0;
+    el('dialog').scrollTop=previous.top;
+    if(el('commandList'))el('commandList').scrollTop=previous.list;
+    focusItem(previous.focus);
+    if(el('commandField'))el('commandField').dispatchEvent(new Event('resume'));
   }
   function close() {
     modalSerial++;
     const dlg=el('dialog');
-    if(dlg.open)dlg.close();
-    el('dialogBody').replaceChildren();
+    trail.length=0;
+    if(dlg.open){
+      if(dlg.contains(el('toast'))){
+        const notice=el('toast'),showing=typeof notice.showPopover==='function' && notice.matches(':popover-open');
+        document.body.append(notice);
+        if(showing && !notice.matches(':popover-open'))notice.showPopover();
+      }
+      dlg.close();focusItem(origin);origin=null;
+    }
+    el('dialogBody').replaceChildren();el('dialogBack').hidden=true;
   }
   function modalRequest(){
     const serial=++modalSerial;
     return ()=>serial===modalSerial;
+  }
+  const facets=new Map();
+  function mountFilters(key,main){
+    if(!['projects','study','club'].includes(key))return;
+    const rows=[...main.querySelectorAll('[data-scope]')];
+    const ids=[...new Set(rows.map(row=>row.dataset.scope))];
+    if(ids.length<2)return;
+    const labels={week:'近期安排',exam:'期末复习',work:'进度与记录',active:'当前项目',past:key==='club'?'历史通知':'历史项目'};
+    const group=document.createElement('div');
+    group.className='section-filters';group.setAttribute('role','group');group.setAttribute('aria-label','筛选'+pages[key][0]);
+    function select(id){
+      facets.set(key,id);
+      for(const item of group.children)item.setAttribute('aria-pressed',String(item.dataset.filter===id));
+      for(const row of rows){
+        row.hidden=!!id&&row.dataset.scope!==id;
+        if(id==='past'&&!row.hidden)row.open=true;
+      }
+    }
+    for(const id of ['',...ids]){
+      const b=document.createElement('button');
+      b.textContent=id?(Object.hasOwn(labels,id)?labels[id]:id):'全部';
+      b.dataset.filter=id;b.onclick=()=>select(id);group.append(b);
+    }
+    main.querySelector('.v-page-title,.pj-pagehead')?.after(group);
+    select(ids.includes(facets.get(key))?facets.get(key):'');
   }
   function render() {
     const key=page();
@@ -628,7 +711,7 @@
     const nav=el('nav');
     if(!nav.querySelector('a')){
       nav.innerHTML=Object.entries(pages).map(([id,[name,symbol]])=>
-        '<a aria-label="'+name+'" href="#'+id+'">'+icon(id==='projects'?'layers':symbol)+'<span>'+labels[id]+'</span></a>'
+        '<a title="'+name+'" aria-label="'+name+'" href="#'+id+'">'+icon(symbol)+'<span>'+labels[id]+'</span></a>'
       ).join('');
       stationGlass.mount(nav);
     }
@@ -647,11 +730,12 @@
       window.Views.refreshSearch();
       return;
     }
-    const oldControl=same && main.contains(focused) ? focused.closest('[data-view-action],[data-act]') : null;
+    const oldControl=same && main.contains(focused) ? focused.closest('[data-view-action],[data-act],[data-filter]') : null;
     const opened=same ? new Set([...main.querySelectorAll('details[open]>summary')].map(s=>s.textContent)) : new Set();
     const scroll=same?main.querySelector('.tt-scroll')?.scrollLeft:0;
     main.dataset.page=key;
     main.innerHTML=key==='projects' ? window.Projects.page(state) : window.Views[key](state);
+    mountFilters(key,main);
     if(key==='knowledge' && !same)window.Views.resumeSearch();
     if(key==='calendar')window.Views.mountCalendar(state);
     for(const summary of main.querySelectorAll('details>summary')){
@@ -683,6 +767,7 @@
       state=next.desktopDaily ? {...next,projects:next.desktopDaily.projects,activities:next.desktopDaily.activities} : next;
       inbox.observe(state);
       render();
+      window.Views?.refreshCourse?.(state);
     }
     return state;
   }
@@ -705,12 +790,26 @@
       :'<a class="base-button" href="/api/import-original?id='+encodeURIComponent(id)+'" target="_blank" rel="noopener">查看导入原文</a>';
     modal(ref.label,'<dl class="sourceInfo"><dt>核对状态</dt><dd>'+esc(ref.status)+'</dd><dt>核对日期</dt><dd>'+esc(ref.reviewed)+'</dd><dt>位置</dt><dd>'+esc(ref.locator)+'</dd>'+(ref.path?'<dt>原始文件</dt><dd><code>'+esc(ref.path)+'</code></dd>':'')+'</dl>'+action);
   }
+  const positions=new Map();
+  if('scrollRestoration' in history)history.scrollRestoration='manual';
   function navigate() {
-    document.body.classList.remove('nav-open');
-    el('menu').setAttribute('aria-expanded','false');
-    close();
-    render();
-    el('main').focus({preventScroll:true});window.scrollTo(0,0);
+    const main=el('main'),key=page(),previous=main.dataset.page;
+    if(previous)positions.set(previous,{y:window.scrollY,x:main.querySelector('.tt-scroll')?.scrollLeft||0,
+      open:[...main.querySelectorAll('details[open]>summary')].map(x=>x.textContent)});
+    document.body.classList.remove('nav-open');el('menu').setAttribute('aria-expanded','false');
+    close();render();
+    const pos=positions.get(key);
+    if(pos){
+      for(const s of main.querySelectorAll('details>summary'))if(pos.open.includes(s.textContent))s.parentElement.open=true;
+      const table=main.querySelector('.tt-scroll');if(table)table.scrollLeft=pos.x;
+    }
+    if(!main.contains(document.activeElement))main.focus({preventScroll:true});
+    window.scrollTo(0,pos?.y||0);
+    if(!keyboard && stationGlass.motion() && main.animate){
+      main.getAnimations().forEach(animation=>animation.cancel());
+      main.animate([{opacity:.62,transform:'translateY(4px)'},{opacity:1,transform:'none'}],
+        {duration:165,easing:'cubic-bezier(.23,1,.32,1)'});
+    }
   }
   function dailyStamp(s,status=s.desktopDaily?.reviewStatus){
     const d=s.desktopDaily||{};
@@ -734,7 +833,7 @@
       '<small>本机来源暂不可用'+(title?' · '+esc(title):'')+'</small>';
     return '<div class="daily-source">'+(w?.updatedOn?'<small>依据更新于 '+esc(w.updatedOn)+'</small>':'')+link+'</div>';
   }
-  window.Work={esc,icon,dailyStamp,dailySource,modal,modalRequest,close,doc,source,go,render,api,reload,toast,inbox,state:()=>state,project:id=>window.Projects.open(id)};
+  window.Work={esc,icon,dailyStamp,dailySource,modal,modalRequest,close,back,doc,source,go,render,api,reload,toast,inbox,state:()=>state,project:id=>window.Projects.open(id)};
   let deviceRequest=0;
   function deviceShell(body){
     return '<div class="device-settings"><p class="device-guide">在手机「设备」中申请授权，再在此核对两端的验证码。</p>'+body+
@@ -774,7 +873,7 @@
     const d=(deviceState?.devices||[]).find(x=>x.id===button.dataset.id);if(!d)return;
     const approve=d.state==='pending';
     modal(approve?'核对设备验证码':'撤销设备授权','<div class="device-settings"><h3>'+esc(d.name||'安卓设备')+'</h3>'+
-      (approve?'<p>确认下面的验证码与这部手机屏幕上的一致。</p><p class="device-code strong">'+esc(d.code)+'</p>':'<p>这部手机将停止取得新的工作站资料，已下载的离线内容仍可阅读。</p>')+
+      (approve?'<p>确认下面的验证码与这部手机屏幕上的一致。</p><p class="device-code strong">'+esc(d.code)+'</p>':'<p>同步服务将拒绝新请求。新版手机收到撤销状态后会隐藏受限资料。离线文件仍留在设备上，个人本地记录保留。</p>')+
       '<div class="device-tools"><button class="base-button" data-act="phone">返回</button><button class="base-button solid" data-act="device-apply" data-op="'+(approve?'approve':'revoke')+'" data-id="'+esc(d.id)+'">'+(approve?'验证码一致，授权':'确认撤销')+'</button></div></div>');
   }
   const actions={
@@ -785,7 +884,7 @@
       try{await api('/api/devices',{action:button.dataset.op,id:button.dataset.id});if(button.isConnected)await phonePanel();}
       finally{button.disabled=false;}
     },
-    close,doc:b=>doc(b.dataset.path,b.dataset.fragment),source:b=>source(b.dataset.id),go:b=>go(b.dataset.page),
+    close,back,doc:b=>doc(b.dataset.path,b.dataset.fragment),source:b=>source(b.dataset.id),go:b=>go(b.dataset.page),
     project:b=>window.Projects.open(b.dataset.id),continue:b=>window.Projects.continue(b.dataset.id),
     manage:b=>window.Projects.manage(b.dataset.id),start:b=>window.Projects.start(b.dataset.id),
     'open-source':b=>api('/api/open',{target:b.dataset.id}).then(()=>toast('已请求打开本机原件。'))
@@ -810,13 +909,23 @@
       const link=el('nav').querySelector('[aria-current]');if(link)link.focus();
     };
     document.addEventListener('keydown',e=>{
-      if(e.key==='Escape'&&!el('dialog').open){close();closeMenu(true);}
+      if(e.key!=='Escape'||e.defaultPrevented||e.isComposing||e.keyCode===229)return;
+      // Repeated Escape can trigger a non-cancelable native CloseWatcher request.
+      // Resolve one layer per physical key press before the browser dismisses the dialog.
+      if(el('dialog').open){
+        e.preventDefault();
+        if(!e.repeat)back();
+      }else{close();closeMenu(true);}
     });
     document.addEventListener('pointerdown',e=>{if(!e.target.closest('#rail,#menu'))closeMenu(false);});
     document.querySelector('.skip').onclick=e=>{
       e.preventDefault();const main=el('main');main.focus();main.scrollIntoView();
     };
-    el('nav').addEventListener('click',e=>{if(e.target.closest('a'))closeMenu(false);});
+    el('nav').addEventListener('click',e=>{
+      const a=e.target.closest('a');if(!a)return;
+      closeMenu(false);
+      if(a.hash==='#'+page()&&!e.metaKey&&!e.ctrlKey){e.preventDefault();window.scrollTo(0,0);}
+    });
     const updateButton=el('appUpdate');
     async function checkUpdate(manual){
       const current=manual?modalRequest():null;
@@ -855,11 +964,12 @@
       } catch(err){toast(err.message);} finally{btn.disabled=false;btn.removeAttribute('aria-busy');label.textContent='刷新数据';}
     };
     const dlg=el('dialog');
-    dlg.addEventListener('cancel',e=>{e.preventDefault();close();});
+    el('dialogBack').onclick=back;
+    dlg.addEventListener('cancel',e=>{if(e.cancelable){e.preventDefault();back();}else close();});
     dlg.addEventListener('click',e=>{if(e.target===dlg){const r=dlg.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)close();}});
     window.addEventListener('hashchange',navigate);
     render();
-    try{await reload();}catch(err){el('main').innerHTML='<p>暂时无法读取工作站。'+esc(err.message)+' 请点击上方的刷新数据。</p>';}
+    try{await reload();}catch(err){el('main').innerHTML='<p>暂时无法读取工作站。'+esc(err.message)+' 请在侧栏选择刷新数据。</p>';}
     document.addEventListener('visibilitychange',()=>{
       if(!document.hidden&&!el('dialog').open&&state&&Date.now()-Date.parse(state.checked)>120000) reload().catch(err=>toast(err.message));
     });

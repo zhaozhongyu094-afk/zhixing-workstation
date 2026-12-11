@@ -1,29 +1,39 @@
 /* The material samples only the content behind the controls. Labels stay crisp. */
 /* One set of optical parameters for WebView2 and the offline Android page. */
+:root {
+  --zx-page:#f7f6f3;--zx-sheet:#fffefc;--zx-side:#f1f0ec;--zx-text:#242321;--zx-sub:#6d6963;
+  --zx-rule:#e4e1db;--zx-line:#aaa69f;--zx-hot:#eae8e3;--zx-shade:#d7d4cd;
+  --zx-veil:rgba(255,254,252,.84);--zx-rim:#ffffffd9;
+}
+:root[data-theme=dark] {
+  color-scheme:dark;--zx-page:#1d1c1a;--zx-sheet:#282725;--zx-side:#181715;--zx-text:#f5f3ef;
+  --zx-sub:#b7b3ac;--zx-rule:#3b3936;--zx-line:#817d75;--zx-hot:#33312e;--zx-shade:#484641;
+  --zx-veil:rgba(44,42,39,.86);--zx-rim:#ffffff18;
+}
 :root{
   --ease-out:cubic-bezier(.23,1,.32,1);
   --glass-spring:cubic-bezier(.22,.9,.26,1.12);
-  --glass-pane:#eff6f8;--glass-rim:#fff;
-  --glass-shadow:0 2px 7px #10354a12;--glass-blur:0px;
+  --glass-pane:var(--zx-page);--glass-rim:#fff;
+  --glass-shadow:0 2px 7px #28231d12;--glass-blur:0px;
 }
 html[data-glass="full"]{
-  --glass-pane:rgba(238,249,252,.82);--glass-rim:rgba(255,255,255,.95);
-  --glass-shadow:0 7px 19px -9px #123f5461,0 1px 3px #173c5014;--glass-blur:11px;
+  --glass-pane:var(--zx-veil);--glass-rim:rgba(255,255,255,.95);
+  --glass-shadow:0 7px 19px -9px #2d241e38,0 1px 3px #221d1814;--glass-blur:11px;
 }
 html[data-glass="light"]{
-  --glass-pane:rgba(239,248,250,.94);--glass-blur:4px;
+  --glass-pane:var(--zx-sheet);--glass-blur:4px;
   --glass-spring:var(--ease-out);
 }
 :root,[data-glass-light],.top-tools,#nav{
   --glass-gleam:radial-gradient(ellipse 62% 95% at var(--glass-x,22%) var(--glass-y,0%),
-    #ffffffb0 0%,#e8ffff40 48%,transparent 84%);
+    #ffffffb0 0%,#fffdf740 48%,transparent 84%);
 }
 /* A second specular lobe falls on the rim opposite the contact point. */
 @supports (mask-composite:exclude){
 html[data-glass="full"] :is(#nav .glass-face,.dock-lens)::after{
   content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;padding:1.5px;
   background:radial-gradient(ellipse at calc(100% - var(--glass-x,25%)) calc(100% - var(--glass-y,12%)),
-    #fff 0%,#d8ffffcf 18%,transparent 60%);
+    #fff 0%,#fffdfacf 18%,transparent 60%);
   mask:linear-gradient(black 0 0) content-box,linear-gradient(black 0 0);
   mask-composite:exclude;
 }
@@ -47,7 +57,7 @@ html[data-glass="full"] :is(#nav .glass-face,.dock-lens)::after{
   .glass-face.refracts{backdrop-filter:url(#station-glass-rim) blur(1.6px) saturate(1.25)}
 }
 html[data-glass="light"] .glass-face{backdrop-filter:blur(var(--glass-blur)) saturate(1.08)}
-html[data-glass="static"] .glass-face{background:#eff6f8;backdrop-filter:none;-webkit-backdrop-filter:none}
+html[data-glass="static"] .glass-face{background:var(--zx-page);backdrop-filter:none;-webkit-backdrop-filter:none}
 html[data-glass="static"] .glass-cursor{background:#c9e3eb;box-shadow:inset 0 0 0 1px #71969f}
 @media(forced-colors:active){
   .glass-face,.glass-cursor{display:none}
@@ -56,25 +66,25 @@ html[data-glass="static"] .glass-cursor{background:#c9e3eb;box-shadow:inset 0 0 
 }
 
 /* Native text selection follows the actual glyph range, including wrapped lines. */
-::selection{background-color:#efdeb6;color:#30281c;text-shadow:none}
+::selection{background-color:var(--zx-shade);color:var(--zx-text);text-shadow:none}
 @media(forced-colors:active){::selection{background-color:Highlight;color:HighlightText}}
 
-.change-unread{display:inline-block;margin-right:6px;color:#205e5a;font-style:normal;font-weight:650}
+.change-unread{display:inline-block;margin-right:6px;color:var(--zx-text);font-style:normal;font-weight:650}
 .change-unread::before{content:"";display:inline-block;width:6px;height:6px;margin-right:4px;vertical-align:.12em;border-radius:50%;background:currentColor}
 
 /* Both clients keep course text on a dark, stable reading surface. */
 body .feature:has(station-lens),body .desk-next:has(station-lens){
   position:relative;isolation:isolate;overflow:hidden;text-align:left;
-  border-radius:22px;border:1px solid #18485c;color:#f4fcff;
-  background:linear-gradient(110deg,#102d42 4%,#143a51 55%,#236173);
-  box-shadow:inset 0 1px 0 #bce7ed50,0 8px 22px -14px #073650b0;
+  border-radius:22px;border:1px solid #282725;color:#fffefc;
+  background:linear-gradient(110deg,#232220 4%,#2b2926 55%,#171614);
+  box-shadow:inset 0 1px 0 #fff8ef16,0 8px 22px -14px #1814107a;
   padding:19px clamp(82px,22%,172px) 20px 20px;min-height:148px;
 }
 station-lens{position:absolute;z-index:-1;pointer-events:none;inset:0 0 0 auto;width:48%;overflow:hidden;
   mask-image:linear-gradient(90deg,transparent,#000 40%)}
 station-lens canvas{width:100%;height:100%;object-fit:cover;object-position:66% 50%}
 body .feature:has(station-lens) .hour,body .desk-next .desk-clock{color:#fff;font-weight:650;letter-spacing:-.045em;font-variant-numeric:tabular-nums}
-body .feature:has(station-lens) :is(.meta,.hero-room,.muted),body .desk-next :is(.desk-kicker,.desk-place,.v-link){color:#cef0ef}
+body .feature:has(station-lens) :is(.meta,.hero-room,.muted),body .desk-next :is(.desk-kicker,.desk-place,.v-link){color:#e5e1d9}
 body .hero-record[data-touch-pressed] station-lens,body .desk-next:active station-lens{filter:brightness(1.15)}
 @media(forced-colors:active){
   body .feature:has(station-lens),body .desk-next:has(station-lens){color:CanvasText;background:Canvas;border-color:CanvasText}
@@ -83,8 +93,7 @@ body .hero-record[data-touch-pressed] station-lens,body .desk-next:active statio
 
 /* Keep the hero legible without a drawing context or in the static tier. */
 station-lens:empty{
-  background:radial-gradient(ellipse 28% 34% at 65% 48%,#a1e3eb20 70%,#13395155 91%,#bafcfeb0 97%,transparent 100%),
-    repeating-linear-gradient(155deg,transparent 0 5px,#98ecf03d 5px 6px);
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 154' stroke='%23e7e1d8' stroke-opacity='.48' stroke-width='.7' fill='none'%3E%3Cpath d='M-4 94 C60 77 73 6 111 10 S184 168 253 123'/%3E%3Cpath d='M-4 96 C60 79 75 12 113 16 S184 164 253 122'/%3E%3Cpath d='M-4 98 C60 81 77 18 115 22 S184 160 253 121'/%3E%3Cpath d='M-4 100 C60 83 79 24 117 28 S184 156 253 120'/%3E%3Cpath d='M-4 102 C60 85 81 30 119 34 S184 152 253 119'/%3E%3Cpath d='M-4 104 C60 87 83 36 121 40 S184 148 253 118'/%3E%3Cpath d='M-4 106 C60 89 85 42 123 46 S184 144 253 117'/%3E%3Cpath d='M-4 108 C60 91 87 48 125 52 S184 140 253 116'/%3E%3Cpath d='M-4 110 C60 93 89 54 127 58 S184 136 253 115'/%3E%3Cpath d='M-4 112 C60 95 91 60 129 64 S184 132 253 114'/%3E%3Cpath d='M-4 114 C60 97 93 66 131 70 S184 128 253 113'/%3E%3Cpath d='M-4 116 C60 99 95 72 133 76 S184 124 253 112'/%3E%3Cpath d='M-4 118 C60 101 97 78 135 82 S184 120 253 111'/%3E%3Cpath d='M-4 120 C60 103 99 84 137 88 S184 116 253 110'/%3E%3Cpath d='M-4 122 C60 105 101 90 139 94 S184 112 253 109'/%3E%3Cpath d='M-4 124 C60 107 103 96 141 100 S184 108 253 108'/%3E%3Cpath d='M-4 126 C60 109 105 102 143 106 S184 104 253 107'/%3E%3C/svg%3E") center/cover;
 }
 station-lens canvas{display:block}
 html[data-glass-motion="off"] body .hero-record[data-touch-pressed] station-lens,
@@ -96,13 +105,13 @@ html[data-glass-motion="off"] body .desk-next:active station-lens{filter:none}
 :root{
   color-scheme:light;
   --ink:#282422;--muted:#695f58;--line:#d7c9bf;--canvas:#faf7f3;--surface:#fffdfa;
-  --accent:#a54128;--clay:#ae462b;--peach:#f8ddcb;--tint:#f5ede6;--rail:#efe9e3;
+  --accent:var(--zx-text);--clay:var(--zx-text);--peach:#f8ddcb;--tint:#f5ede6;--rail:#efe9e3;
   --u:clamp(.68px,.057vw,.83px);--rail-width:clamp(162px,13.3vw,190px);--gutter:clamp(24px,3.4vw,54px);
   font:15px/1.6 "Inter","Microsoft YaHei UI","Microsoft YaHei",system-ui,sans-serif;
   color:var(--ink);background:var(--canvas);text-size-adjust:100%
 }
 html{scrollbar-width:thin;scrollbar-color:#bbaca1 var(--canvas)}
-body{margin:0;background-image:url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABABAMAAABYR2ztAAAAMFBMVEX69/L69vL69vH59vH59fEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACjs3hqAAAEkUlEQVR4nE2VQY8juQ2FP6rqurZYznW3y+pzMG77HwT52QNM/oDbBuaaKVfPnl2U55ySAsozyRKNBqyiJPK9xyf5x+2mYWRztQSbr5/eSTlaWq+ASCGEUTkY4QXq8vUgB4iL0inEWkH+9uldaw6MNoFyXGYDCCNq5c+Nhc0C1HvNvpx3EoGjUiaBQKa/xTqh5GHrGeW2VesE0fgN1d9334IfBsrPWGZ4yUZUMOP62qt2EtF4/83TirHAN2Jt6Xml11iD+M+Lr8ztnrAht5oC72GuHKgWIY2W4aSakWqWRtI4El4yU8VwfGDkOkLxssjd8xAqNROSjlADVXw1jd1HjhOzJ2Qyp7blWRieApwKH8fY084vsx+jFNk4Ktc1jLoY3UsNz+yZv4SxOroV1pz9uFSHswzF9kP5WGQ/oRrtFn/E8cbjeULx+tUL9voFcWQqooy9wgSn9YxmK4/KAxn2l9/JUh9VvIv/RYmxhkbrWjq84bwFHZJ/lEbXyVmT6GQSOxj2GlqZf4mBxpOItHKC3xEb3aquFWKIYzjt3sQ53h13YTw0BNtHj7yXxx5CbcXU0guoxCmSys0Tgrc5WT6+nzhzb13k0RmYf0JSo9WGzIWDLyiEvfKmdKKDnsY4yuidPCMFp3aktergsYN92+hLovQJC516oWuXap7CPlT+XHPDJSQNnGU8WyX6ZUPJJSD8/YBNz5rCnXzG8qO1ADVPrO+PHy6vxHqxMO+3cYtZSEadAqJlfmqrTikW/P7bDOHNd3ubH48oUWIToZ4Ih/9zUc2m4eRqkujTj70WwrmRcKIWjmbEOk7f63TtODlMj7PQHW6x7MotdtuPPy5DRWO2Ia7IjMQpsJ41hvMl76KV7+okSwwRvoaROhHonuWMV9fB6CIwsPt1Jci2kUfN/DPKmiWNQSIzS/FGr00DvW+b2nzBinRQfHRaTJ4QDlpRG8Q9ipSK+g0Wkk+gxDYL83MuY/dT42/sh01lvRKE/mDG7Cm7/fbeSXFUydFuiC7E2mcfzDBOlLztqrnn5U4CqQ00uWdChsMMWafHot7SfIB7G4HNJP0c/tCPX2Rosw9MNg/HyqPnjevhocfs+Pi33X2Fi9Rx8vHd92PNfmyOba9Q70T/gmVCZgk5F8rku1P7g6SL2/ajOUcOLBwIFNbJ0W0hcdiQI5tM7BfCbsaQmpObL9jpPFSbsGS1TW+9UeiatzV/9H/18bOJ1B8vxAlNsphRw7jp6vR2sRBzdXII+QVXvFPfnpGOXP7VfJFEwIK3nsjOhjnQC5arHkiqcmTvCbzFkfXLUwM1W31EQXj1GY30z4t0a9djRifUn6K4YoNgb0IQxbId08HBFJ8S2WZ33n/nzyK/EZA03eDafTKJc/dii/pzIxqLV6ZPX9TPy5Tr+/Sfzz5830fHIozY+oVe6/TL/6u1h8nEdAZdEf1lAihBf9nOKR5a5S7O8fkoVtOXJiHR9HoC17756x0DfWxuZM8hCOOPiG2/bIDvbo8QrkJsT30T1NM6SuKU2BMRen3sa16n7vhujmNdMo89r+jmuiuXkP4Lg5g4EaY/7WYAAAAASUVORK5CYII=")}
+body{margin:0}
 button,input,select,textarea{font:inherit}
 button,a{touch-action:manipulation}
 button{cursor:pointer}

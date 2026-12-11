@@ -249,7 +249,7 @@ with sync_playwright() as api:
         dismiss()
  print('Course/time/room row, task, notice and sheet interior all hit the correct object',flush=True)
  # Links/lists/pills across the remaining pages also inherit transparent tap paint.
- for name in ['项目','事项','随手记','课表','今日']:
+ for name in ['学习','事项','记录','课表','今日']:
     tab(name);assert colors()==['rgba(0, 0, 0, 0)'],name
  tab('今日');scroll(24);assert not state('chrome-away');scroll(110);assert state('chrome-away')
  scroll(100);assert state('chrome-away');scroll(86);assert not state('chrome-away')
@@ -257,7 +257,7 @@ with sync_playwright() as api:
  scroll(16);assert not state('chrome-away');scroll(40);assert state('chrome-away')
  page.keyboard.press('Tab');assert not state('chrome-away')
  # Native inset callback with a resized WebView; do not conflate this with a physical keyboard test.
- tab('随手记');field=page.locator('#notebook textarea');field.tap()
+ tab('记录');field=page.locator('#notebook textarea');field.tap()
  assert state('editing') and css('nav','visibility')=='hidden'
  page.evaluate("window.stationChrome.nativeState('已同步','',false,true)")
  page.set_viewport_size({'width':390,'height':490})
@@ -316,7 +316,7 @@ with sync_playwright() as api:
  # Begin away from the insertion handle left under the long-press point.
  page.mouse.move(pos['x']+42,pos['y']);page.mouse.down();page.mouse.move(pos['x']+104,pos['y'],steps=8);page.mouse.up()
  assert page.evaluate("getSelection().toString().length>0"),"ordinary user drag could not select prose"
- assert page.evaluate("""()=>{let t=document.querySelector('.noteReader p').firstChild,r=document.createRange();r.setStart(t,1);r.setEnd(t,5);getSelection().removeAllRanges();getSelection().addRange(r);return getSelection().toString().length===4 && getComputedStyle(t.parentElement,'::selection').backgroundColor==='rgb(239, 222, 182)'}""")
+ assert page.evaluate("""()=>{let t=document.querySelector('.noteReader p').firstChild,r=document.createRange();r.setStart(t,1);r.setEnd(t,5);getSelection().removeAllRanges();getSelection().addRange(r);return getSelection().toString().length===4 && getComputedStyle(t.parentElement,'::selection').backgroundColor==='rgb(215, 212, 205)'}""")
  tab('今日');page.set_viewport_size({'width':320,'height':650});frames()
  assert page.evaluate('document.documentElement.scrollWidth===innerWidth')
  page.set_viewport_size({'width':390,'height':800});showbar()
@@ -336,11 +336,11 @@ with sync_playwright() as api:
  page.get_by_text('设为今日重点',exact=True).tap()
  page.evaluate("stationOpenTarget('focus','')");assert page.locator('#focus-clock').is_visible()
  assert not page.locator('#notebook').count()
- tab('随手记');assert field.input_value()=='准备下一次实验' and page.get_by_label('可选截止日期').input_value()=='2026-12-03'
+ tab('记录');assert field.input_value()=='准备下一次实验' and page.get_by_label('可选截止日期').input_value()=='2026-12-03'
  page.get_by_role('button',name='保存',exact=True).tap();assert field.input_value()==''
  tab('今日');assert '准备下一次实验' in page.locator('.priority-choice').inner_text()
  page.reload();page.evaluate('s=>showData(s)',json.dumps(dict(snapshot,captured='2026-12-01')))
- tab('随手记');assert page.locator('.local-item').filter(has_text='准备下一次实验').is_visible()
+ tab('记录');assert page.locator('.local-item').filter(has_text='准备下一次实验').is_visible()
  # A quick reverse transition must keep the new sheet open and continue from its current pose.
  tab('今日')
  assert page.evaluate("""()=>{

@@ -122,7 +122,7 @@ async function check() {
     assert.deepEqual(await memo.evaluate(e=>[e.value,e===document.activeElement]),["合成备注草稿",true]);
     await page.keyboard.press("Escape");
     assert.ok(await courseCard.evaluate(e=>e===document.activeElement));
-    await nav.getByRole("button",{name:"随手记",exact:true}).click();
+    await nav.getByRole("button",{name:"记录",exact:true}).click();
     await page.evaluate(()=>{
       window.testDiaryOps=[];
       window.StationDiary={

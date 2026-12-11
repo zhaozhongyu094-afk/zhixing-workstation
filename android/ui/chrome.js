@@ -17,6 +17,7 @@ window.stationChrome = (() => {
     if(!drag || (event?.pointerId!=null && event.pointerId!==drag.id))return;
     const id=drag.id;
     drag=null;
+    dock.querySelector(".over")?.classList.remove("over");
     dockLens.classList.remove("tracking");
     dockLens.style.removeProperty("transform");
     if(dock.hasPointerCapture(id))dock.releasePointerCapture(id);
@@ -42,6 +43,7 @@ window.stationChrome = (() => {
     const offset=Math.min(drag.travel,Math.max(0,event.clientX-drag.center));
     // Keep the centre exactly under the finger. Only distort the decorative layer.
     const speed=Math.abs(event.clientX-drag.lastX)/Math.max(8,event.timeStamp-drag.lastTime);
+    dock.querySelectorAll("button").forEach((b,i)=>b.classList.toggle("over",i===Math.round(offset/drag.travel*4)));
     const stretch=stationGlass.mode()==="full" ? 1+Math.min(.075,speed*.055) : 1;
     drag.lastX=event.clientX;drag.lastTime=event.timeStamp;
     dockLens.style.transform="translateX("+offset+"px) scale("+stretch+","+(1/stretch)+")";
@@ -273,5 +275,29 @@ window.stationChrome = (() => {
   menu.addEventListener("toggle",()=>{if (menu.open) reveal();});
   menu.addEventListener("click",e=>{if(e.target.closest("a"))setTimeout(()=>closeMenu(false),0);});
   notice.addEventListener("click",()=>{menu.open=true;reveal();menu.querySelector("summary").focus({preventScroll:true});});
+  const tone=document.getElementById("tone");
+  let wipe=null,nextTheme;
+  function setTheme(dark){
+    const name=dark?"dark":"light";
+    root.dataset.theme=name;
+    tone.setAttribute("aria-label",dark?"切换浅色":"切换深色");
+    tone.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24">'+(dark?'<circle cx="12" cy="12" r="4"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/>':'<path d="M21 15A9.4 9.4 0 0 1 9 3a9.5 9.5 0 1 0 12 12Z"/>')+'</svg>';
+    window.StationTheme?.setDark?.(dark);
+  }
+  let saved;
+  try{saved=localStorage.getItem("zhixing-theme");}catch{}
+  setTheme(nextTheme=saved==="dark");
+  tone.onclick=e=>{
+    const dark=nextTheme=!nextTheme;
+    wipe?.skipTransition();
+    if(canMoveSheet()&&e.detail&&document.startViewTransition){
+      const radius=Math.hypot(Math.max(e.clientX,innerWidth-e.clientX),Math.max(e.clientY,innerHeight-e.clientY))+4;
+      root.style.setProperty("--point",e.clientX+"px "+e.clientY+"px");
+      root.style.setProperty("--radius",radius+"px");
+      wipe=document.startViewTransition(()=>setTheme(nextTheme));
+    }else setTheme(dark);
+    try{localStorage.setItem("zhixing-theme",dark?"dark":"light");}catch{}
+  };
+  document.getElementById("lookup").onclick=()=>lookupAll();
   return {page,sheetState,nativeState,closeMenu};
 })();

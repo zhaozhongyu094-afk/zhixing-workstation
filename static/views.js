@@ -13,7 +13,7 @@
   const short = day => day.slice(5).replace("-", "/");
   const full = day => `${Number(day.slice(5,7))} 月 ${Number(day.slice(8))} 日`;
   const lessonWeek = (s, day) => Math.floor(daysBetween(s.semester, day) / 7) + 1;
-  const isLab = e => e.kind.includes("实验");
+  const isLab = e => String(e.kind).includes("实验");
   const period = e => e.slot ? `第 ${e.slot}–${e.slot+1} 节` : e.start ? `${e.start}–${e.end}` : "全天";
   const clockRange = e => e.start && e.end ? `${e.start}–${e.end}` : "";
   const progressPath = "wiki/summaries/近期个人学习进度-摘要.md";
@@ -24,6 +24,9 @@
   const action = (a,id) => `data-view-action="${a}" data-view-id="${esc(id)}"`;
   const arrow = '<span aria-hidden="true">↗</span>';
   const shapes = {
+    plus:'<path d="M5 12h14M12 5v14"/>',
+    chevron:'<path d="m9 5 7 7-7 7"/>',
+    open:'<path d="m6 18 12-12M6 6h12v12"/>',
     calendar:'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-13 4h2m3 0h2"/>',
     time:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/>',
     pin:'<path d="M18.5 10c0 5-6.5 11-6.5 11s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0Z"/><circle cx="12" cy="10" r="2"/>',
@@ -125,16 +128,155 @@
       }catch(e){status.textContent=e.message;button.disabled=false;}
     };
   }
-  function eventDetails(e,s) {
-    window.Work.modal(e.title,`<div class="v-dialog-view"><div class="v-label">${esc(e.kind)} · ${esc(e.status || "待核对")}</div>
+  // Keep each unsaved note and retry token in this window only, keyed by occurrence.
+  const noteDrafts=new Map();
+  function locateCourse(e){
+    ui.week=monday(e.date);ui.calendarMode="week";ui.locate=e.id;
+    window.Work.go("calendar");
+  }
+  function noteEditor(e){
+    if(readOnlyPreview())return '<p class="v-dim">只读预览中无法写入随手记。</p>';
+    if(!e.id)return '<p class="v-dim">课程缺少稳定编号，暂时不能关联记录。</p>';
+    return `<form class="course-note"><label for="courseMemo">关联随手记</label>
+      <textarea id="courseMemo" maxlength="500" name="memo" placeholder="记下课程要点…" required></textarea>
+      <div><span role="status"></span><button type="submit" disabled>保存记录</button></div>
+      <div class="course-notes"></div></form>`;
+  }
+  function mountNote(e){
+    const form=document.querySelector("#dialog .course-note");if(!form)return;
+    const key=JSON.stringify([e.id,e.date]);
+    const draft=noteDrafts.get(key)||{text:"",start:0,end:0};
+    noteDrafts.set(key,draft);
+    const field=form.elements.memo,save=form.querySelector("button"),feedback=form.querySelector('[role="status"]');
+    const list=form.querySelector(".course-notes");
+    let composing=false,read=0;
+    function refresh(){
+      field.value=draft.text;
+      field.setSelectionRange(draft.start,draft.end);
+      feedback.textContent=draft.busy?"正在保存…":draft.message||(draft.text?"本次会话草稿":"保存至随手记");
+      save.disabled=Boolean(composing||draft.busy||!draft.text.trim());
+    }
+    const remember=()=>{draft.start=field.selectionStart;draft.end=field.selectionEnd;};
+    field.oninput=()=>{draft.text=field.value;draft.message="";remember();
+      save.disabled=Boolean(composing||draft.busy||!draft.text.trim());
+      feedback.textContent=draft.text?"本次会话草稿":"保存至随手记";
+    };
+    field.onselect=field.onblur=field.onkeyup=field.onpointerup=remember;
+    field.addEventListener('compositionstart',()=>{composing=true;save.disabled=true;});
+    field.addEventListener('compositionend',()=>{composing=false;field.oninput();});
+    field.onkeydown=event=>{
+      if(!event.isComposing&&!composing&&event.key==="Enter"&&(event.metaKey||event.ctrlKey)){event.preventDefault();form.requestSubmit();}
+    };
+    function showNotes(){
+      list.innerHTML=[...(draft.entries||new Map()).values()].reverse().map(n=>`<p>${esc(n.title)}</p>`).join("");
+    }
+    async function readNotes(){
+      const serial=++read;
+      try{
+        const snapshot=await window.Work.api("/api/workspace/show",{});
+        if(!form.isConnected||serial!==read)return;
+        const entries=new Map();
+        for(const row of snapshot.entries){
+          if(!row.id.startsWith("note:")||!row.text)continue;
+          const n=JSON.parse(row.text);
+          if(n.itemDomain==="events"&&n.itemId===e.id)entries.set(row.id,n);
+        }
+        draft.entries=entries;showNotes();
+      }catch{
+        if(form.isConnected&&serial===read){
+          list.innerHTML='<button type="button" class="v-link">暂时无法读取记录，点击重试</button>';
+          list.firstChild.onclick=readNotes;
+        }
+      }
+    }
+    // A delayed write may complete after the user has reopened the same course.
+    draft.update=(saved)=>{
+      if(!form.isConnected)return;
+      if(saved){read++;showNotes();readNotes();}
+      if(draft.text!==field.value&&!composing)refresh();
+      else{
+        feedback.textContent=draft.busy?"正在保存…":draft.message;
+        save.disabled=Boolean(composing||draft.busy||!draft.text.trim());
+      }
+    };
+    form.onsubmit=async event=>{
+      event.preventDefault();
+      if(draft.busy||save.disabled||composing)return;
+      const latest=stationItems.lookup(window.Work.state(),"events",e.id);
+      if(!latest||latest.date!==e.date){feedback.textContent="课程已变化，请核对日期。草稿已保留。";return;}
+      const title=draft.text.trim();
+      const value={title,done:false,due:"",focusDay:e.date,itemDomain:"events",itemId:e.id,itemTitle:latest.title};
+      const text=JSON.stringify(value);
+      if(draft.op?.text!==text)draft.op={schemaVersion:1,date:"workspace",type:"work.set",itemId:draft.op?.itemId||"note:"+crypto.randomUUID(),opId:crypto.randomUUID(),baseRev:0,text};
+      const op=draft.op;
+      draft.busy=true;draft.update();
+      let saved=false;
+      try{
+        const receipt=await window.Work.api("/api/workspace/apply",op);
+        if(receipt.status==="applied"&&receipt.current?.id===op.itemId){
+          saved=true;
+          (draft.entries??=new Map()).set(op.itemId,value);
+          if(draft.text.trim()===title&&!composing){draft.text="";draft.start=draft.end=0;}
+          draft.message=draft.text?"已存本机，新输入尚未保存":"已存本机";
+          draft.op=null;
+        }else if(receipt.status==="conflict"){
+          draft.message="已有另一版记录，未覆盖。请在随手记中核对。";draft.op=null;readNotes();
+        }else draft.message="未保存，保留草稿。";
+      }catch{draft.message="保存未确认，请重试。";}
+      finally{draft.busy=false;draft.update(saved);}
+    };
+    refresh();showNotes();readNotes();
+  }
+  function courseSummary(e,s){
+    const sourceIds=[...new Set(e.sources||[e.source])].filter(id=>s.sources[id]);
+    const canLocate=e.date>=boundary&&e.id&&clockRange(e);
+    return `<p>${icon("time")}${e.date===s.today?"今天":esc(e.date)+" 周"+weekday(e.date)}　${esc(clockRange(e)||period(e))}</p>
+      <p>${icon("pin")}${esc(e.place||"地点待核")}</p>
+      ${cancelled(e)?'<div class="v-warn">课程已取消。</div>':""}
+      ${(e.warnings||[]).map(w=>`<div class="v-warn">${icon("alert")}${esc(w)}</div>`).join("")}
+      ${(e.transfers||[]).map(t=>`<div class="v-note">${icon("time")}${esc(t.first)}（${esc(t.origin)}）→ ${esc(t.second)}（${esc(t.destination)}），间隔 ${esc(t.minutes)} 分钟。</div>`).join("")}
+      <div class="course-links">
+        ${canLocate?`<button class="v-button" ${action("locate",e.id)}>${icon("calendar")}定位课表</button>`:""}
+        ${sourceIds.length?src(sourceIds[0],"查看资料"):""}
+      </div>`;
+  }
+  function courseFacts(e,s){
+    const sourceIds=[...new Set(e.sources||[e.source])].filter(id=>s.sources[id]);
+    return `<summary>课程信息 · ${esc(e.kind)} · ${esc(e.status||"待核对")}</summary>
       <dl>${detailRow("日期",`${e.date}（周${weekday(e.date)}）`)}${detailRow("时间",clockRange(e)||period(e))}
       ${e.slot?detailRow("节次",period(e)):""}${e.periods?detailRow("分节时间",e.periods.map(pair=>pair.join("–")).join("、")):""}
       ${e.id?detailRow("事项编号",e.id):""}${detailRow("地点",e.place || "待核对")}${e.teacher?detailRow("教师",e.teacher):""}
       ${!(e.source in s.sources)?"":detailRow("来源",s.sources[e.source].label)}${e.locator?detailRow("定位",e.locator):""}
       ${isLab(e)?detailRow("预习与报告","课表未列出截止时间"):""}</dl>
-      ${(e.warnings||[]).map(w=>`<div class="v-warn">${icon("alert")}${esc(w)}</div>`).join("")}
-      ${(e.transfers||[]).map(t=>`<div class="v-note">${icon("time")}${esc(t.first)}（${esc(t.origin)}）→ ${esc(t.second)}（${esc(t.destination)}），间隔 ${esc(t.minutes)} 分钟。</div>`).join("")}
-      <div class="v-sources">${(e.sources||[e.source]).filter(id=>s.sources[id]).map(id=>src(id,s.sources[id].label)).join("")}${editRecord("events",e)}</div></div>`);
+      <div class="v-sources">${sourceIds.map(id=>src(id,s.sources[id].label)).join("")}${editRecord("events",e)}</div>`;
+  }
+  function refreshCourse(s){
+    const dialog=document.querySelector("#dialog[open] .course-detail");
+    if(!dialog?.dataset.courseId)return;
+    const row=stationItems.lookup(s,"events",dialog.dataset.courseId);
+    const summary=dialog.querySelector(".course-summary"),details=dialog.querySelector("details");
+    if(row){
+      document.querySelector("#dialogTitle").textContent=row.title;
+      const snapshot=JSON.stringify([s.today,row]);
+      if(dialog.snapshot===snapshot)return;
+      dialog.snapshot=snapshot;
+      summary.innerHTML=courseSummary(row,s)+(row.date!==dialog.dataset.date?'<p role="status">日期已调整，草稿仍属于原日期。请先复制，再打开改期课程。</p>':"");
+      details.innerHTML=courseFacts(row,s);
+    }else{
+      dialog.snapshot=null;
+      summary.innerHTML='<p role="status">课程已从课表移除。草稿暂时保留，请复制需要的内容。</p>';
+      details.replaceChildren();
+    }
+    details.hidden=!row;
+  }
+  function eventDetails(e,s=window.Work.state()) {
+    if(!e)return;
+    window.Work.modal(e.title,`<div class="v-dialog-view course-detail" data-course-id="${esc(e.id)}" data-date="${esc(e.date)}">
+      <div class="course-summary">${courseSummary(e,s)}</div>
+      ${noteEditor(e)}<details>${courseFacts(e,s)}</details></div>`);
+    const detail=document.querySelector("#dialog .course-detail");
+    detail.snapshot=JSON.stringify([s.today,e]);
+    mountNote(e);
   }
   function activityDetails(a) {
     window.Work.modal(a.title,`<div class="v-dialog-view"><div class="v-label">${esc(a.group)} · ${esc(a.status)}</div><dl>
@@ -188,16 +330,7 @@
     else if(clashes.length)notes.push("时段待核");
     return notes.length ? `<small class="journal-notice">${esc(notes.join(" · "))}</small>` : "";
   }
-  function courseEntry(e,s){
-    const room=(e.place || "地点待核").replace(/楼(?=[A-Za-z0-9])/g,"楼 ");
-    return `<button class="journal-course" ${action("event",recordKey(e,s.events))}>
-      <span class="journal-period"><b>${esc(clockRange(e)||period(e))}</b>${e.slot?`<small>${esc(period(e))}</small>`:""}</span>
-      <span class="journal-course-body"><strong>${esc(e.title)}</strong><span class="journal-room">${icon("pin")}${esc(room)}</span>
-      ${scheduleNotices(e)}</span></button>`;
-  }
-  function nextLab(s,clock){
-    const lab=s.events.find(e=>isLab(e) && (e.date>s.today || (e.date===s.today && (!e.end || e.end>clock))));
-    if(!lab)return empty("暂无已确定日期的后续实验。")+go("查看课表与实验","calendar");
+  function nextLab(s,lab){
     return `<button class="journal-lab" ${action("event",recordKey(lab,s.events))}>
       <time>${short(lab.date)} · ${esc(clockRange(lab)||period(lab))}</time><strong>${esc(lab.title)}</strong>
       <span class="journal-room">${icon("pin")}${esc(lab.place||"地点待核")}</span>
@@ -222,9 +355,65 @@
     return `<button class="v-doc-row" data-act="doc" data-path="${esc(d.path)}"><span class="v-doc-mark">${icon("source")}</span><span><strong>${esc(d.title)}</strong><small>${esc(sub || d.summary || d.path)}</small></span>${dateStamp(d.updated)}<span class="v-chevron">›</span></button>`;
   }
   function taskRows(rows, today){
-    return rows.map(t=>`<label class="personal-task"><input type="checkbox" data-task-id="${esc(t.id)}" ${t.done?"checked":""}>
-      <span>${esc(t.title)}</span>${t.due?`<time class="${!t.done&&t.due<today?"late":""}" datetime="${esc(t.due)}">${t.due<today&&!t.done?"已逾期 · ":""}${esc(short(t.due))}</time>`:""}</label>`).join("");
+    return rows.map(t=>`<label class="personal-task"><input type="checkbox" data-task-id="${esc(t.id)}" data-revision="${esc(t.revision)}" ${t.done?"checked":""} ${readOnlyPreview()?"disabled":""}>
+      <span title="${esc(t.title)}">${esc(t.title)}</span>${t.due?`<time class="${!t.done&&t.due<today?"late":""}" datetime="${esc(t.due)}">${t.due<today&&!t.done?"逾期 · ":""}${esc(short(t.due))}</time>`:""}</label>`).join("");
   }
+  const taskWrites=new Set();
+  function paintTaskList(){
+    const list=document.querySelector("#dialog .task-list[data-tasks]");
+    if(!list)return;
+    const s=window.Work.state(),mode=list.dataset.tasks;
+    const rows=(s.tasks||[]).filter(t=>mode==="all"||(mode==="done"?t.done:
+      !t.done&&(mode!=="late"||t.due&&t.due<s.today)));
+    list.innerHTML=taskRows(rows,s.today)||empty("该分组暂无待办。");
+  }
+  async function writeTask(op,box){
+    const {id,done}=op;
+    if(taskWrites.has(id)){if(box)box.checked=!done;return;}
+    taskWrites.add(id);
+    if(box)box.disabled=true;
+    const root=box?.closest("#dialog")?"#dialog":"#main";
+    const w=window.Work;
+    try{
+      if(!Number.isInteger(op.expectedRevision)||op.expectedRevision<1)throw Error("缺少待办版本，请重新核对后操作。");
+      let saved;
+      try{
+        saved=await w.api("/api/tasks",{...op,opId:crypto.randomUUID()});
+      }catch(error){
+        if(box)box.checked=!done;
+        try{await w.reload();paintTaskList();}catch{}
+        w.toast(error.message);return;
+      }
+      let label=op.action==="undo"?"已撤销":done?"待办已完成":"已恢复待办";
+      try{await w.reload();}
+      catch{
+        label+="，刷新失败请重试";
+        // Never roll another pending task back to a possibly stale snapshot.
+        const row=saved.tasks?.find(t=>t.id===id);
+        const live=stationItems.lookup(w.state(),"tasks",id);
+        if(row&&live&&live.revision<=row.revision){Object.assign(live,row);w.render();}
+      }
+      if(saved.warning)label+="。"+saved.warning;
+      paintTaskList();
+      if(box&&document.activeElement===document.body){
+        document.querySelector(root+' [data-task-id="'+CSS.escape(id)+'"]')?.focus({preventScroll:true});
+      }
+      const undo=saved.undo;
+      w.toast(label,undo?.action==="undo"&&undo.id===id?{label:"撤销",action:()=>writeTask(undo)}:undefined);
+    }catch(error){
+      if(box)box.checked=!done;
+      w.toast(error.message);
+      try{await w.reload();paintTaskList();}catch{}
+    }finally{
+      taskWrites.delete(id);if(box)box.disabled=false;
+    }
+  }
+  // Drafts are window-local and never enter wiki search, storage or the URL.
+  const taskDraft={title:"",due:""},freshNote={title:""};
+  const noteEdits=new Map(),noteOps=new Map(),noteWrites=new Set();
+  const composingFields=new WeakSet();
+  document.addEventListener("compositionstart",e=>composingFields.add(e.target));
+  document.addEventListener("compositionend",e=>composingFields.delete(e.target));
   async function sharedNotebook(snapshot){
     if(!snapshot){
       const current=window.Work.modalRequest();
@@ -240,7 +429,7 @@
       '<h3>专注</h3><p id="shared-clock"></p><button class="v-button" id="shared-timer"></button><p id="shared-feedback" role="status"></p>');
     const form=document.querySelector("#shared-note"),list=document.querySelector("#shared-list"),feedback=document.querySelector("#shared-feedback");
     const timer=document.querySelector("#shared-timer"),out=document.querySelector("#shared-clock");
-    const dirty=new Set(),attempts=new WeakMap();
+    const dirty=new Set();
     let saving=0,polling=false,ticks=0;
     function updateClock(){
       const remaining=session.until-Date.now();
@@ -248,50 +437,80 @@
       timer.textContent=remaining>0?"结束专注":"开始 25 分钟";
     }
     async function save(button,id,value,rev,onSaved){
-      if(button.disabled)return;
-      const text=JSON.stringify(value),last=attempts.get(button);
+      if(button.disabled||noteWrites.has(id))return;
+      const text=JSON.stringify(value),last=noteOps.get(id);
       const op=last?.itemId===id && last.text===text && last.baseRev===rev ? last :
         {schemaVersion:1,date:"workspace",type:"work.set",itemId:id,opId:crypto.randomUUID(),baseRev:rev,text};
-      attempts.set(button,op);button.disabled=true;saving++;
+      noteOps.set(id,op);noteWrites.add(id);button.disabled=true;saving++;
       try{
         const result=await window.Work.api("/api/workspace/apply",op);
-        if(!form.isConnected)return;
         if(result.status==="applied"){
-          onSaved(result.current);attempts.delete(button);feedback.textContent="已保存。";
-        }else{
-          feedback.textContent=result.status==="conflict"?"另一端已修改，此次编辑未覆盖。可复制当前输入后重新打开核对。":"未能保存，请核对内容。";
-        }
+          onSaved(result.current);noteOps.delete(id);feedback.textContent="已存本机。";
+          if(!form.isConnected)window.Work.toast("记录已存本机。");
+        }else if(result.status==="conflict"){
+          feedback.textContent="另一端已修改，保留了你的输入。";
+          if(form.isConnected&&result.current?.text&&id!=="focus"){
+            const latest=JSON.parse(result.current.text);
+            const excerpt=document.createElement("p"),accept=document.createElement("button");
+            excerpt.textContent="当前版本 · "+latest.title+(latest.done?"（已完成）":"");
+            accept.textContent="放弃草稿，保留当前版本";accept.className="v-button";
+            accept.onclick=()=>{
+              noteEdits.delete(id);noteOps.delete(id);
+              sharedNotebook().catch(()=>window.Work.toast("无法读取最新内容，请重试。"));
+            };
+            feedback.append(excerpt,accept);
+          }
+        }else feedback.textContent="未能保存，请核对内容。";
       }catch(e){feedback.textContent="未能保存，可保留输入重试。";}
-      finally{button.disabled=false;saving--;}
+      finally{noteWrites.delete(id);button.disabled=false;saving--;}
     }
     function showNote(row,prepend=false){
       let n=JSON.parse(row.text);
       const line=document.createElement("div"),check=document.createElement("input"),field=document.createElement("input"),button=document.createElement("button");
-      check.type="checkbox";check.checked=n.done;check.setAttribute("aria-label","已完成");
-      field.value=n.title;field.maxLength=500;field.setAttribute("aria-label","记录内容");
+      const draft=noteEdits.get(row.id);
+      line.dataset.entryId=row.id;
+      if(draft)dirty.add(line);
+      check.type="checkbox";check.checked=draft?.done??n.done;check.setAttribute("aria-label","已完成");
+      field.value=draft?.title??n.title;field.maxLength=500;field.setAttribute("aria-label","记录内容");
       button.textContent="保存修改";button.className="v-button";
       button.onclick=()=>{
+        if(composingFields.has(field))return;
         const value={...n,title:field.value.trim(),done:check.checked};
-        if(value.title)save(button,row.id,value,row.rev,current=>{
+        const edit=noteEdits.get(row.id);
+        if(value.title)save(button,row.id,value,edit?.rev??row.rev,current=>{
           row=current;n=JSON.parse(current.text);
-          if(field.value.trim()===n.title && check.checked===n.done)dirty.delete(line);
+          const latest=noteEdits.get(row.id);
+          if(latest?.title.trim()===n.title&&latest.done===n.done){noteEdits.delete(row.id);dirty.delete(line);}
+          else if(latest)latest.rev=row.rev;
         });
       };
-      line.oninput=()=>dirty.add(line);
+      line.oninput=()=>{
+        dirty.add(line);
+        noteEdits.set(row.id,{title:field.value,done:check.checked,rev:noteEdits.get(row.id)?.rev??row.rev});
+      };
       line.append(check,field,button);
       if(n.itemTitle){const ref=document.createElement("small");ref.textContent="关联 · "+n.itemTitle;line.append(ref);}
       if(prepend)list.prepend(line);else list.append(line);
     }
-    let newId="note:"+crypto.randomUUID();
-    form.oninput=()=>dirty.add(form);
+    const input=form.elements.title;
+    input.value=freshNote.title;
+    if(input.value)dirty.add(form);
+    form.oninput=()=>{dirty.add(form);freshNote.title=input.value;};
     form.onsubmit=e=>{
       e.preventDefault();
       const field=form.elements.title,title=field.value.trim();
-      if(!title)return;
-      save(form.querySelector("button"),newId,{title,done:false,due:"",focusDay:""},0,current=>{
+      if(!title||composingFields.has(field))return;
+      freshNote.id??="note:"+crypto.randomUUID();
+      save(form.querySelector("button"),freshNote.id,{title,done:false,due:"",focusDay:""},0,current=>{
+        freshNote.id=null;
+        const unchanged=freshNote.title.trim()===title;
+        if(unchanged)freshNote.title="";
+        const active=document.querySelector("#shared-note input");
+        if(active&&unchanged&&active.value.trim()===title&&!composingFields.has(active))active.value="";
+        if(!form.isConnected)return;
         if(!list.children.length)list.textContent="";
-        showNote(current,true);newId="note:"+crypto.randomUUID();
-        if(field.value.trim()===title){field.value="";dirty.delete(form);}
+        showNote(current,true);
+        if(unchanged)dirty.delete(form);
       });
     };
     if(!notes.length)list.textContent="尚无随手记。";
@@ -315,11 +534,25 @@
     },1000);
   }
   function manageTasks(){
-    const state=window.Work.state(),tasks=state.tasks||[];
     window.Work.modal("个人待办",`<form id="taskForm" class="task-form"><label for="taskTitle">事项名称</label>
       <input id="taskTitle" maxlength="120" required autocomplete="off" placeholder="例如：补完实验预习">
       <label for="taskDue">截止日期（选填）</label><input id="taskDue" type="date">
-      <button class="base-button solid">添加待办</button></form><div class="task-list">${taskRows(tasks,state.today)}</div>`);
+      <button class="base-button solid">添加待办</button></form>
+      <div id="taskFilters" role="group" aria-label="筛选待办">
+        ${[["all","全部"],["open","未完成"],["done","已完成"],["late","逾期"]].map(([key,label])=>
+        `<button type="button" data-filter="${key}" aria-pressed="${key==="all"}">${label}</button>`).join("")}
+      </div><div class="task-list" data-tasks="all"></div>`);
+    const form=document.querySelector("#taskForm"),filters=document.querySelector("#taskFilters");
+    filters.onclick=event=>{
+      const target=event.target.closest("[data-filter]");
+      if(!target)return;
+      for(const b of filters.children)b.setAttribute("aria-pressed",String(b===target));
+      filters.nextElementSibling.dataset.tasks=target.dataset.filter;
+      paintTaskList();
+    };
+    paintTaskList();
+    form.elements.taskTitle.value=taskDraft.title;form.elements.taskDue.value=taskDraft.due;
+    form.oninput=()=>{taskDraft.title=form.elements.taskTitle.value;taskDraft.due=form.elements.taskDue.value;};
   }
   function dailyLearning(s,showCenter=false){
     const daily=s.desktopDaily||{};
@@ -330,51 +563,192 @@
     const cards=(valid?daily.study||[]:[]).map(w=>`<article class="v-card v-subject" data-daily-study="${esc(w.id)}">
       <h3>${esc(w.title)}</h3><p><b>下一步</b> · ${esc(w.next)}</p><p><b>验收</b> · ${esc(w.doneWhen)}</p>
       ${window.Work.dailySource(w)}</article>`).join("");
-    return `<section class="v-section daily-learning">${heading(title,showCenter?go("学习中心","study"):"")}${window.Work.dailyStamp(s,status)}
+    return `<section class="v-section daily-learning" data-scope="week">${heading(title,showCenter?go("学习中心","study"):"")}${window.Work.dailyStamp(s,status)}
       ${cards?`<div class="daily-cards">${cards}</div>`:""}</section>`;
   }
-  function home(s){
-    const today=s.today, week=lessonWeek(s,today);
+  // Keep today's clock and the browsed date separate, including after a rollover.
+  const readOnlyPreview=()=>document.documentElement.dataset.preview==="readonly";
+  function clockAt(s){
     const stamp=new Date(Date.now()+8*3600000).toISOString();
-    const clock=stamp.startsWith(today)?stamp.slice(11,16):(s.checked?.startsWith(today)?s.checked.slice(11,16):"00:00");
-    const courses=s.events.filter(e=>e.date===today);
-    const activeProjects=s.projects.filter(p=>p.wikiReview?.status!=="archived");
-    const defaultProject=activeProjects.find(p=>p.id==="sea")||activeProjects[0];
+    return stamp.startsWith(s.today)?stamp.slice(11,16):(s.checked?.startsWith(s.today)?s.checked.slice(11,16):"00:00");
+  }
+  const cancelled=e=>e.cancelled||["已取消","取消","已撤销","已停课","停课"].includes(e.status);
+  function dayModel(s,day){
+    const clock=clockAt(s),actual=s.today===day,live=stationItems.next(s,s.today,clock);
+    const nowKey=live?live.date+live.start+Number(live.date===s.today&&live.start<=clock):"";
+    const all=s.events.filter(e=>e.date===day).sort((a,b)=>(a.start||"~").localeCompare(b.start||"~"));
+    const scheduled=all.filter(e=>!cancelled(e));
+    const eligible=stationItems.upcoming({events:scheduled},day,actual?clock:"00:00");
+    const next=eligible[0]||(actual&&scheduled.length?live:null);
+    const current=actual&&next?.date===day&&next.start<=clock;
+    const pending=(s.tasks||[]).filter(t=>!t.done).sort((a,b)=>(a.due||'9999').localeCompare(b.due||'9999'));
+    return {day,actual,all,next,current,pending,nowKey,scheduled,clock};
+  }
+  // Rasterise one immutable curve family once. No animation loop or network dependency.
+  let waveSource;
+  function soundWave(){
+    if(waveSource)return waveSource;
+    const canvas=document.createElement("canvas"),ctx=canvas.getContext("2d");
+    canvas.width=1620;canvas.height=624;ctx.scale(3,3);
+    const ink=ctx.createLinearGradient(0,0,540,0);
+    ink.addColorStop(0,"#cdc7bb00");ink.addColorStop(.36,"#f6f2e9cc");ink.addColorStop(.64,"#f6f2e9");
+    ink.addColorStop(.93,"#c8c1b5bf");ink.addColorStop(1,"#ece8e200");
+    ctx.strokeStyle=ink;ctx.lineWidth=.78;
+    for(let i=0;i<=103;i++){
+      const t=i/103;
+      ctx.globalAlpha=.15+.42*Math.pow(Math.abs(Math.cos(t*6.9)),3);
+      ctx.beginPath();
+      for(let x=-4;x<=544;x+=4){
+        const f=x/540,peak=Math.exp(-(((f-.59+t*.064)/.174)**2)),p2=Math.exp(-(((f-.35-t*.4)/.24)**2));
+        const y=135+66*t+22*Math.sin(9*f+t*2.7)-peak*(100+23*Math.cos(t*4.8))+p2*(47*Math.cos(t*5.9+.45))+18*Math.sin(16*f-6*t);
+        ctx.lineTo(x,y);
+      }
+      ctx.stroke();
+    }
+    waveSource=canvas.toDataURL();return waveSource;
+  }
+  // Avoid reparsing a large data URI on every reload. The cached image is identical across dates.
+  customElements.define("today-wave",class extends HTMLElement{
+    connectedCallback(){
+      if(this.firstChild)return;
+      const image=new Image();image.alt="";image.draggable=false;image.src=soundWave();this.append(image);
+    }
+  });
+  function heroContent(s,m){
+    const {day,actual,next,current,pending,scheduled}=m;
+    if(next){
+      const label=current?"正在上课":!actual?(day<s.today?"当天课程":"第一节"):"下一节";
+      const date=next.date!==day?short(next.date)+" 周"+weekday(next.date)+" · ":"";
+      return {attrs:action("event",recordKey(next,s.events)),label:label+"　·　"+date+clockRange(next),title:next.title,meta:next.place||"地点待核",symbol:"pin"};
+    }
+    if(scheduled.length){
+      const first=scheduled.find(e=>!clockRange(e))||scheduled.at(-1);
+      return {attrs:action("event",recordKey(first,s.events)),label:actual&&first.end&&first.end<=m.clock?"今日课程已结束":"当天安排",title:first.title,meta:clockRange(first)||"时间待核",symbol:"time"};
+    }
+    const task=pending.find(t=>actual||t.due===day);
+    const label=actual?"今天暂无排课":"当天暂无排课";
+    if(task)return {attrs:action("record",task.id)+' data-domain="tasks"',label:label+"　·　待办事项",title:task.title,meta:task.due?task.due+" 截止":"未设截止日期",symbol:"time"};
+    return {attrs:'data-act="go" data-page="study"',label,title:"继续学习",meta:"打开学习中心",symbol:"book"};
+  }
+  const heroText=h=>`<span>${esc(h.label)}</span><strong>${esc(h.title)}</strong><span>${icon(h.symbol)}${esc(h.meta)}</span>`;
+  function todayHeader(s,day){
+    const week=lessonWeek(s,day);
+    return `<h1>${Number(day.slice(5,7))}月${Number(day.slice(8))}日</h1>
+      <button ${action("homeWeek",day)} title="查看本周课表">星期${weekday(day)}${week>=1&&week<=22?" · 第 "+week+" 周":""}</button>
+      ${day!==s.today?`<button class="today-return" ${action("homeDay",s.today)}>回今天</button>`:""}`;
+  }
+  function agenda(s,m){
+    const {all,day,next,actual}=m;
+    const rows=all.map(e=>{
+      const clash=!cancelled(e)&&e.start&&e.end&&all.some(other=>other!==e&&!cancelled(other)&&other.start&&other.end&&other.start<e.end&&other.end>e.start);
+      const notice=cancelled(e)?"已取消":clash?"时间冲突":!clockRange(e)?"时间待核":"";
+      const place=(e.place||"地点待核").replace(/楼(?=[A-Za-z0-9])/g,"楼 ");
+      return `<button class="today-row${e===next?" active":""}" ${action("event",recordKey(e,s.events))} title="${esc(clockRange(e)||period(e))}">
+        <time>${esc(e.start||"待核")}</time><i></i><span><b>${esc(e.title)}</b><small>${esc(place)}${notice?" · "+notice:""}</small>
+        ${!notice?scheduleNotices(e):""}</span>${icon("chevron")}</button>`;
+    }).join("");
+    return `<div class="today-heading"><h2>${actual?"今日":short(day)}安排</h2><button ${action("homeWeek",day)}>周课表 ${icon("chevron")}</button></div>
+      ${rows||`<div class="today-idle">暂无已登记的课程或实验。<button ${action("bellTimes","")}>查看节次作息</button></div>`}`;
+  }
+  function selectDay(s,day,animate){
+    const root=document.querySelector(".today-page");
+    if(!root || !Number.isFinite(epoch(day)))return;
+    const selected=day===s.today?"":day,old=ui.day||s.today;
+    if(day===old)return;
+    ui.day=selected;
+    if(monday(old)!==monday(day)){
+      window.Work.render();
+      document.querySelector(".today-week [aria-pressed=true]")?.focus({preventScroll:true});return;
+    }
+    const model=dayModel(s,day),content=heroContent(s,model);
+    const strip=root.querySelector(".today-week");
+    strip.classList.toggle("instant",!animate);
+    strip.querySelector("i").style.transform=`translateX(${daysBetween(monday(day),day)*100}%)`;
+    strip.querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.viewId===day)));
+    const fromReturn=root.querySelector(".today-return")===document.activeElement;
+    root.querySelector(".today-date").innerHTML=todayHeader(s,day);
+    if(fromReturn)strip.querySelector("[aria-pressed=true]").focus({preventScroll:true});
+    root.querySelector(".today-agenda").innerHTML=agenda(s,model);
+    const card=root.querySelector(".today-hero"),attrs=document.createElement("template");
+    attrs.innerHTML=`<button ${content.attrs}></button>`;
+    for(const key of Object.keys(card.dataset))delete card.dataset[key];
+    Object.assign(card.dataset,attrs.content.firstChild.dataset);
+    const words=card.querySelector(".today-hero-text");
+    words.innerHTML=heroText(content);
+    const wave=card.querySelector("img");
+    wave.style.transform=animate?`translateX(${(daysBetween(monday(day),day)-4)*1.65}%)`:"";
+    if(animate&&document.documentElement.dataset.glassMotion==="on"){
+      for(const el of [words,root.querySelector(".today-agenda")]){
+        const prev=getComputedStyle(el);
+        const opacity=Number(prev.opacity);
+        const from=prev.transform==="none"?`translateX(${day>old?8:-8}px)`:prev.transform;
+        el.getAnimations().forEach(a=>a.cancel());
+        el.animate([{transform:from,opacity:Math.min(.65,opacity)},{transform:"none",opacity:1}],{duration:180,easing:"cubic-bezier(.23,1,.32,1)"});
+      }
+    }
+  }
+  function continueReading(s){
+    const daily=s.desktopDaily||{},docs=new Map(s.docs.map(d=>[d.path,d]));
+    const seen=new Set(),rows=[];
+    const push=(path,title,caption)=>{
+      if(!path||seen.has(path)||rows.length>=2)return;
+      seen.add(path);
+      rows.push(`<button class="today-book" data-act="doc" data-path="${esc(path)}">
+        <i>${icon(rows.length?"source":"sea")}</i><span><b>${esc(title)}</b><small>${esc(caption)}</small></span>${icon("open")}</button>`);
+    };
+    if(daily.reviewStatus!=="unavailable")for(const card of daily.study||[]){
+      if(card.sourceAvailable??docs.has(card.source))push(card.source,card.title,docs.get(card.source)?.title||"学习资料");
+    }
+    for(const note of learningRecords(s))push(note.path,note.title,note.updated);
+    if(!rows.length){
+      for(const p of s.plan?.items||[])if(p.sourceAvailable??docs.has(p.source))push(p.source,p.title,p.sourceLabel||"学习计划");
+    }
+    return rows.join("")||`<button class="today-book" data-act="go" data-page="knowledge"><i>${icon("book")}</i><span><b>浏览知识库</b><small>查找课程和学习资料</small></span>${icon("open")}</button>`;
+  }
+  function todayTasks(s,pending){
+    const tasks=s.tasks||[],complete=tasks.length-pending.length;
+    const top=pending.concat(tasks.filter(t=>t.done)).slice(0,3);
+    if(readOnlyPreview())return `<div class="today-heading"><h2>待办事项 <small>只读</small></h2></div>
+      <div class="today-checks">${taskRows(top,s.today)||empty("暂无待办事项。")}</div>`;
+    return `<div class="today-heading"><h2><button ${action("tasks","")} title="管理个人待办">待办事项</button> <small>${complete} / ${tasks.length}</small></h2>
+      <button class="today-add" aria-label="新增待办" ${action("newTask","")}>${icon("plus")}</button></div>
+      <div class="today-checks">${taskRows(top,s.today)||empty("暂无待办事项。")}</div>`;
+  }
+  function home(s){
+    const day=ui.day||s.today,first=monday(day),m=dayModel(s,day),h=heroContent(s,m);
+    const days=Array.from({length:7},(_,i)=>offset(first,i));
+    const active=s.projects.filter(p=>p.wikiReview?.status!=="archived");
     let lastProject;
     try{lastProject=localStorage.getItem("journal.lastProject");}catch{}
-    const featured=activeProjects.find(p=>p.id===lastProject)||defaultProject;
-    const mainChat=featured?.chats?.find(c=>c.main);
-    const next=stationItems.next(s,today,clock);
-    const upcoming=next && next.date===today && next.start<=clock;
-    const pending=(s.tasks||[]).filter(t=>!t.done).sort((a,b)=>(a.due||'9999').localeCompare(b.due||'9999'));
-    const top=pending[0];
-    const nextCard=next?`<button class="desk-next" ${action('event',recordKey(next,s.events))}>
-      <station-lens aria-hidden="true"></station-lens><span class="desk-kicker">${upcoming?'正在上课':'下一节'} · ${next.date===today?'今天':short(next.date)+' 周'+weekday(next.date)} · ${esc(next.kind)}</span>
-      <span class="desk-clock">${esc(clockRange(next))}</span><strong>${esc(next.title)}</strong>
-      <span class="desk-place">${icon('pin')}${esc(next.place||'地点待核')}</span></button>`:
-      '<section class="desk-next"><station-lens aria-hidden="true"></station-lens><p class="desk-kicker">下一节</p><strong>暂无已排课程或实验</strong>'+go('查看课表','calendar')+'</section>';
-    const focusCard=`<section class="desk-focus"><div class="journal-section-head"><h2>今日重点</h2><button class="v-link" ${action("tasks","")}>＋ 记待办</button></div>
-      ${top?`<button class="desk-focus-link" ${action('record',top.id)} data-domain="tasks"><strong>${esc(top.title)}</strong>
-      <span>${top.due?esc(top.due)+' 截止':'未设截止日期'}</span></button>`:'<p class="desk-empty">暂无未完成的个人待办。</p>'}</section>`;
-    return `<div class="v-root v-home">
-      <div class="journal-date">
-        <h1 aria-label="${esc(full(today))} 星期${weekday(today)}"><span class="date-number">${Number(today.slice(5,7))}</span><span>月</span><span class="date-number date-circle">${Number(today.slice(8))}</span><span>日</span><span class="date-weekday">星期${weekday(today)}</span></h1>
-        <button class="journal-week" ${action("currentWeek","")} title="查看本周课表">${week>=1&&week<=17?`第 ${week} 教学周`:"查看本周课表"}</button>
+    const featured=active.find(p=>p.id===lastProject)||active.find(p=>p.id==="sea")||active[0];
+    const mainChat=featured?.chats?.find(c=>c.main),lab=stationItems.upcoming(s,s.today,m.clock).find(isLab);
+    return `<div class="v-root v-home today-page">
+      <div class="today-date" aria-live="polite">${todayHeader(s,day)}</div>
+      <div class="today-week" role="group" aria-label="选择日期"><i style="transform:translateX(${days.indexOf(day)*100}%)"></i>
+        ${days.map(d=>`<button ${action("homeDay",d)} aria-label="${full(d)}星期${weekday(d)}" aria-pressed="${d===day}" ${d===s.today?'aria-current="date"':""}>
+        <span><span>周</span>${weekday(d)}</span><strong>${Number(d.slice(8))}</strong></button>`).join("")}
       </div>
-      <div class="desk-lead" data-next="${esc(next?(next.date+next.start+Number(upcoming)):"")}">${nextCard}${focusCard}${dailyLearning(s,true)}</div>
-      <div class="journal-columns">
-        <div class="journal-main">
-          <section><h2>今日课程</h2><div class="journal-agenda">${courses.map(e=>courseEntry(e,s)).join("")||empty("今天暂无已登记的课程或实验。")}</div></section>
-          <section class="journal-project"><div class="journal-section-head"><h2>继续项目</h2>${go("全部项目","projects")}</div>${featured?`<div class="journal-feature">${featured.id==="sea"?'<span class="journal-wave" aria-hidden="true"></span>':`<span class="journal-symbol" aria-hidden="true">${window.Work.icon(({ris:"layers",inc:"chip",wiki:"book",loop:"wave"})[featured.id]||"folder")}</span>`}<strong>${esc(featured.name)}</strong><button class="journal-open" data-act="project" data-id="${esc(featured.id)}">打开项目</button></div>
-            ${mainChat?`<button class="v-link" data-act="continue" data-id="${esc(featured.id)}">${mainChat.issue?"重新绑定":"继续主要对话"} ↗</button>`:""}`:go("项目中心","projects")}</section>
+      <div class="desk-lead" data-next="${esc(m.nowKey)}">
+        <button class="today-hero" ${h.attrs}><today-wave aria-hidden="true"></today-wave>
+          <span class="today-hero-text">${heroText(h)}</span><span class="today-open">${icon("open")}</span></button>
+        <section class="today-tasks">${todayTasks(s,m.pending)}</section>
+        <section class="today-agenda">${agenda(s,m)}</section>
+        <section class="today-reading"><div class="today-heading"><h2>继续学习</h2><button data-act="go" data-page="study">全部 ${icon("chevron")}</button></div>${continueReading(s)}</section>
+      </div>
+      ${dailyLearning(s,true)}
+      <div class="today-extra">
+        <div>
+          <section><div class="today-heading"><h2>继续项目</h2>${go("全部项目","projects")}</div>
+            ${featured?`<button class="today-book" data-act="project" data-id="${esc(featured.id)}"><i>${icon("layers")}</i>
+            <span><b>${esc(featured.name)}</b><small>${esc(featured.next||featured.phase)}</small></span>${icon("open")}</button>
+            ${mainChat?`<button class="v-link" data-act="continue" data-id="${esc(featured.id)}">${mainChat.issue?"重新绑定":"继续主要对话"} ↗</button>`:""}`:empty("暂无进行中的项目。")}
+          </section>
+          <section><div class="today-heading"><h2>最近学习记录</h2><button ${action("sharedNotebook","")}>随手记与专注 ${icon("open")}</button></div>
+            ${recentLearning(s)||empty("暂无近期学习记录。")}</section>
         </div>
-        <aside class="journal-side"><section><button class="v-button" ${action("sharedNotebook","")}>随手记与专注</button></section>${recentChanges(s)}
-          ${pending.length>1?`<section><div class="journal-section-head"><h2>其他待办</h2><button class="v-link" ${action("tasks","")}>管理待办</button></div>
-          <div class="task-list">${taskRows(pending.slice(1,4),today)}</div></section>`:""}
-          <section><h2>协会与课程提醒</h2>${weeklyReminders(s,clock)}</section>
-          ${next&&isLab(next)?"":`<section><h2>下一场实验</h2>${nextLab(s,clock)}</section>`}</aside>
+        <div>${recentChanges(s)}<section><h2>协会与课程提醒</h2>${weeklyReminders(s,m.clock)}</section>
+          <section><h2>下一场实验</h2>${lab?nextLab(s,lab):empty("暂无已排实验。")}</section></div>
       </div>
-      <section class="journal-more v-section">${heading("最近学习记录")}<div class="v-list">${recentLearning(s)||empty("暂无本周起的学习记录。")}</div></section>
     </div>`;
   }
   function dailyNotes(s,day){
@@ -434,6 +808,17 @@
     if(!host)return;
     const days=Array.from({length:7},(_,i)=>offset(host.dataset.week,i));
     stationWeek.render(host,days,s.periodTimes,s.events,s.today,e=>eventDetails(e,s));
+    if(ui.locate){
+      const target=host.querySelector('[data-record-id="events/'+CSS.escape(ui.locate)+'"]');
+      ui.locate="";
+      if(!target){window.Work.toast("当前周课表没有对应课程，请核对时间。");return;}
+      target.classList.add("located");
+      requestAnimationFrame(()=>{
+        if(!target.isConnected)return;
+        target.focus({preventScroll:true});
+        target.scrollIntoView({block:"center",inline:"center"});
+      });
+    }
   }
   function finalsSection(review){
     const rows=review?.subjects||[];
@@ -448,49 +833,58 @@
         (r.templateUrl?'<a class="v-link" target="_blank" rel="noopener noreferrer" href="'+esc(r.templateUrl)+'">老师原模板 ↗</a>':"")+'</div>'+
         '<button class="v-button" '+action("finalReview",r.id)+' aria-pressed="'+Boolean(r.reviewed)+'">'+(r.reviewed?"已复习 · 撤销":"标记已复习")+'</button></article>';
     });
-    return '<section class="v-section">'+heading("期末复习 · 全科")+'<p class="v-note">'+esc(note)+'</p><div class="v-subjects">'+
+    return '<section class="v-section" data-scope="exam">'+heading("期末复习 · 全科")+'<p class="v-note">'+esc(note)+'</p><div class="v-subjects">'+
       (cards.join("")||empty(review?.reviewedOn?"这份期末清单没有活跃科目。":"暂未读到有效期末清单。"))+'</div></section>';
   }
   function study(s){
     const records=learningRecords(s);
     const latest=records[0];
-    const tagOptions=["全部","资料或讨论","本人练习","自我评价","已验证"];
-    const anchors=[
-      ["已验证","MATLAB · 采样与频率","每周期 100 个采样点及 3、8 Hz 的振动次数两题已核对。","2026-11-12"],
-      ["本人练习","电路 · 运放实验排查","本人报告测量异常，并讨论接线、引脚和测试点；最终结果待核。","2026-11-12"],
-      ["资料或讨论","信号处理 · FFT 频谱","已讨论频谱与横轴显示范围，独立脚本和频谱图待核。","2026-11-12"],
-      ["自我评价","数电 · 补码理解","本人自评基本理解，愿意继续学新内容。","2026-11-09"]
-    ];
-    const evidence=anchors.filter(a=>ui.evidence==="全部"||ui.evidence===a[0]).map(([tag,title,summary,dt])=>{
-      const note=records.find(d=>d.path.includes(dt));
-      if(!note) return "";
-      return `<button class="v-evidence" data-act="doc" data-path="${esc(note.path)}"><span class="v-tag ${tag==="已验证"?"v-teal":""}">${tag}</span><strong>${title}</strong><span>${summary}</span><small>${short(dt)} · 核对记录 ${arrow}</small></button>`;
-    }).join("");
+    // Derive evidence from registered sources, never a canned assessment or a guessed match.
+    const sources=new Map(s.docs.map(d=>[d.path,d]));
+    const checked=new Map();
+    function collect(rows,group){
+      for(const row of rows||[]){
+        const path=row.source||row.path;
+        const doc=sources.get(path);
+        if(!doc||row.sourceAvailable===false)continue;
+        if(!checked.has(path))checked.set(path,{doc,tags:new Set()});
+        checked.get(path).tags.add(group);
+      }
+    }
+    collect(records,"进度核对");
+    collect(s.desktopDaily?.study,"学习建议");
+    collect(s.plan?.items,"计划依据");
+    collect(s.plan?.goals,"计划依据");
+    const tagOptions=["全部",...new Set([...checked.values()].flatMap(r=>[...r.tags]))];
+    if(!tagOptions.includes(ui.evidence))ui.evidence="全部";
+    const evidence=[...checked.values()].filter(r=>ui.evidence==="全部"||r.tags.has(ui.evidence)).map(({doc,tags})=>
+      `<button class="v-evidence" data-act="doc" data-path="${esc(doc.path)}"><span class="v-tag">${esc([...tags].join(" · "))}</span><strong>${esc(doc.title)}</strong><span>${esc(doc.summary||doc.path)}</span><small>${esc(doc.updated)} · 读原文</small></button>`).join("");
+    const link=(label,path)=>sources.has(path)?docLink(label,path):"";
     const plan=s.plan||{};
     const planCard=(p,tag)=>`<article class="v-card v-subject"><small>${esc(tag)}</small><h3>${esc(p.title)}</h3><p>${esc(p.action)}</p>
       ${p.reason?`<p>${esc(p.reason)}</p>`:""}${p.source?window.Work.dailySource(p):`<small>${esc(p.sourceLabel)}</small>`}
       ${Number.isInteger(p.eventIndex)?`<button class="v-link" ${action("event",s.events[p.eventIndex]?recordKey(s.events[p.eventIndex],s.events):p.eventIndex)}>课表原始记录 ↗</button>`:""}</article>`;
     return `<div class="v-root">${pageTitle("学习中心",latest?`最近一次个人进度核对 · ${latest.updated}`:"近期个人学习进度")}
       ${dailyLearning(s)}
-      <section class="v-section">${heading("未来 7 天 · 建议草稿",plan.reviewSource?docLink("查看核对记录",plan.reviewSource):"")}
-      <p class="v-note">${esc(plan.fromDay)} 至 ${esc(plan.throughDay)}。可按实际进度选做。</p><div class="v-subjects">${(plan.items||[]).map(p=>planCard(p,"下一步")).join("")||empty("暂无可用的课程、待办或学习资料。")}</div></section>
+      <section class="v-section" data-scope="week">${heading("未来 7 天 · 建议草稿",plan.reviewSource?docLink("查看核对记录",plan.reviewSource):"")}
+      <p class="v-note">${plan.fromDay&&plan.throughDay?esc(plan.fromDay)+" 至 "+esc(plan.throughDay)+"。":""}可按实际进度选做。</p><div class="v-subjects">${(plan.items||[]).map(p=>planCard(p,"下一步")).join("")||empty("暂无可用的课程、待办或学习资料。")}</div></section>
         ${finalsSection(s.finalsReview)}
-        <section class="v-section">${heading("近期目标 · 草稿")}<div class="v-subjects">${(plan.goals||[]).map(p=>planCard(p,"预期成果")).join("")||empty("暂缺可核对的目标来源。")}</div></section>
-      <section class="v-section">${heading("学习证据",docLink("查看进度摘要",progressPath))}
+        <section class="v-section" data-scope="week">${heading("近期目标 · 草稿")}<div class="v-subjects">${(plan.goals||[]).map(p=>planCard(p,"预期成果")).join("")||empty("暂缺可核对的目标来源。")}</div></section>
+      <section class="v-section" data-scope="work">${heading("学习证据",link("查看进度摘要",progressPath))}
       <div class="v-pills v-filters">${tagOptions.map(t=>`<button ${action("evidence",t)} aria-pressed="${ui.evidence===t}">${t}</button>`).join("")}</div>
       <div class="v-evidence-grid">${evidence||empty("此类核对记录暂无可读来源。")}</div></section>
-      <section class="v-section">${heading("科目进度",docLink("打开索引","wiki/index.md"))}<div class="v-subjects">${s.subjects.filter(r=>r.length>=4 && !["学期规划","近期计划","数学建模"].includes(r[0])).map(r=>`<article class="v-card v-subject"><small>${esc(r[3])}</small><h3>${esc(r[0])}</h3><b>${esc(r[1])}</b><p>${esc(r[2])}</p></article>`).join("")}</div></section>
-      <section class="v-section">${heading("最近 14 天的学习记录")}<div class="v-card v-list">${records.map(d=>docRow(d)).join("")||empty("最近 14 天暂无已核对记录。")}</div></section></div>`;
+      <section class="v-section" data-scope="work">${heading("科目进度",link("打开索引","wiki/index.md"))}<div class="v-subjects">${s.subjects.filter(r=>r.length>=4 && !["学期规划","近期计划","数学建模"].includes(r[0])).map(r=>`<article class="v-card v-subject"><small>${esc(r[3])}</small><h3>${esc(r[0])}</h3><b>${esc(r[1])}</b><p>${esc(r[2])}</p></article>`).join("")}</div></section>
+      <section class="v-section" data-scope="work">${heading("最近 14 天的学习记录")}<div class="v-card v-list">${records.map(d=>docRow(d)).join("")||empty("最近 14 天暂无已核对记录。")}</div></section></div>`;
   }
   function club(s){
     const rows=s.activities;
     const card=a=>`<article class="v-card v-club"><small>${esc(a.group)} · ${esc(a.status)}</small>
       <h3><button class="record-title" ${action("dailyActivity",a.id||a.source)}>${esc(a.title)}</button></h3><b>${esc(activityTime(a))}</b><p>${esc(a.next)}</p>${a.wikiReview?window.Work.dailySource(a.wikiReview):src(a.source,a.sourceLabel)}</article>`;
-    const groups=["成员提交截止","内部计划","正式通知"];
+    const groups=[...new Set(["成员提交截止","内部计划","正式通知",...rows.map(a=>a.category||"其他事项")])];
     const old=rows.filter(a=>a.archived);
     return `<div class="v-root">${pageTitle("电科协工作台","培训收件、部门筹备与赛事通知")}
-      ${window.Work.dailyStamp(s)}${groups.map(g=>`<section class="v-section">${heading(g)}<div class="v-subjects">${rows.filter(a=>a.category===g&&!a.archived).map(card).join("")||empty("暂无已登记事项。")}</div></section>`).join("")}
-      ${old.length?`<details><summary>历史通知 · ${old.length}</summary><div class="v-subjects">${old.map(card).join("")}</div></details>`:""}</div>`;
+      ${window.Work.dailyStamp(s)}${groups.map(g=>`<section class="v-section" data-scope="${esc(g)}">${heading(esc(g))}<div class="v-subjects">${rows.filter(a=>(a.category||"其他事项")===g&&!a.archived).map(card).join("")||empty("暂无已登记事项。")}</div></section>`).join("")}
+      ${old.length?`<details data-scope="past"><summary>历史通知 · ${old.length}</summary><div class="v-subjects">${old.map(card).join("")}</div></details>`:""}</div>`;
   }
   let searchMatches=null, searchTimer, folder="";
   function results(s){
@@ -531,37 +925,34 @@
   }
   document.addEventListener("submit",async event=>{
     const form=event.target;if(form.id!=="taskForm")return;
-    event.preventDefault();const btn=form.querySelector("button");if(btn.disabled)return;
-    btn.disabled=true;
+    event.preventDefault();const btn=form.querySelector("button");
+    if(btn.disabled||taskDraft.saving||composingFields.has(form.elements.taskTitle))return;
+    taskDraft.saving=true;btn.disabled=true;
     try{
       const title=form.querySelector("#taskTitle").value.trim(),due=form.querySelector("#taskDue").value;
       const key=JSON.stringify([title,due]);
-      if(form.dataset.key!==key){form.dataset.key=key;form.dataset.ident=crypto.randomUUID();}
-      const res=await window.Work.api("/api/tasks",{action:"add",id:form.dataset.ident,title,due});
-      window.Work.state().tasks=res.tasks;await window.Work.reload();
-      if(form.isConnected){
-        const field=form.querySelector("#taskTitle"),date=form.querySelector("#taskDue");
-        if(field.value.trim()===title && date.value===due){form.reset();delete form.dataset.key;}
-        form.nextElementSibling.innerHTML=taskRows(window.Work.state().tasks,window.Work.state().today);
-        if(document.activeElement===btn || document.activeElement===document.body)field.focus();
+      if(taskDraft.key!==key){taskDraft.key=key;taskDraft.ident=crypto.randomUUID();}
+      const res=await window.Work.api("/api/tasks",{action:"add",id:taskDraft.ident,title,due});
+      taskDraft.key=null;
+      if(taskDraft.title.trim()===title&&taskDraft.due===due){
+        taskDraft.title="";taskDraft.due="";
+        const active=document.querySelector("#taskForm");
+        if(active&&!composingFields.has(active.elements.taskTitle))active.reset();
       }
-    }catch(error){window.Work.toast(error.message);}finally{btn.disabled=false;}
+      window.Work.state().tasks=res.tasks;
+      let status=res.warning?"待办已写入。"+res.warning:"";
+      try{await window.Work.reload();}catch{window.Work.render();status=(status||"待办已写入。")+"列表刷新失败，请重试。";}
+      const mode=document.querySelector("#dialog .task-list[data-tasks]")?.dataset.tasks;
+      if(mode==="done"||mode==="late")status=status||"已添加待办，可在「全部」中查看。";
+      if(status)window.Work.toast(status);
+      paintTaskList();
+      if(form.isConnected&&(document.activeElement===btn||document.activeElement===document.body))form.elements.taskTitle.focus();
+    }catch(error){window.Work.toast(error.message);}finally{taskDraft.saving=false;btn.disabled=false;}
   });
   document.addEventListener("change",async event=>{
     const box=event.target;
     if(box.dataset.taskId){
-      const done=box.checked,id=box.dataset.taskId;box.disabled=true;
-      try{
-        const res=await window.Work.api("/api/tasks",{action:"set",id,done});
-        window.Work.state().tasks=res.tasks;await window.Work.reload();
-        if(box.isConnected){
-          const list=box.closest(".task-list");
-          const refocus=document.activeElement===box || document.activeElement===document.body;
-          if(list){list.innerHTML=taskRows(window.Work.state().tasks,window.Work.state().today);
-            if(refocus)list.querySelector('[data-task-id="'+CSS.escape(id)+'"]')?.focus({preventScroll:true});}
-        }
-        else window.Work.toast(done?"待办已完成":"待办已恢复");
-      }catch(error){box.checked=!done;window.Work.toast(error.message);}finally{box.disabled=false;}
+      await writeTask({action:"set",id:box.dataset.taskId,done:box.checked,expectedRevision:Number(box.dataset.revision)},box);
       return;
     }
     if(event.target.id!=="viewImport")return;
@@ -620,9 +1011,18 @@
       const domain=button.dataset.domain,item=stationItems.lookup(s,domain,id);
       if(item){if(name==="editRecord")editItem(domain,item);else openRecord(domain,item,s);}return;
     }
-    if(name==="tasks"){manageTasks();return;}
+    if(name==="tasks"||name==="newTask"){
+      if(readOnlyPreview())return;
+      manageTasks();if(name==="newTask")document.querySelector("#taskTitle")?.focus();return;
+    }
+    if(name==="locate"){
+      const row=stationItems.lookup(s,"events",id);
+      if(row)locateCourse(row);else window.Work.toast("课程已变更，请重新核对。");return;
+    }
+    if(name==="homeDay"){selectDay(s,id,event.detail>0);return;}
+    if(name==="homeWeek"){ui.week=monday(id);ui.calendarMode="week";window.Work.go("calendar");return;}
     if(name==="event"){const e=stationItems.lookup(s,"events",id)||s.events[Number(id)];if(e)eventDetails(e,s);return;}
-    if(name==="dailyActivity"){const a=s.activities.find(x=>x.id===id);if(a)activityDetails(a);return;}
+    if(name==="dailyActivity"){const a=s.activities.find(x=>(x.id||x.source)===id);if(a)activityDetails(a);return;}
     if(name==="activity"){const a=s.activities.find(x=>x.id===id)||s.activities.find(x=>x.source===id);if(a)activityDetails(a);return;}
     if(name==="exams"){window.Work.modal("本周网课考试",`<div class="v-list">${unknownRows(unstated(s,lessonWeek(s,s.today)).filter(e=>e.kind.includes("考试")))}</div>`);return;}
     if(name==="currentWeek"){ui.week=monday(s.today);ui.calendarMode="week";window.Work.go("calendar");return;}
@@ -650,5 +1050,16 @@
       }catch(error){button.disabled=false;window.Work.toast(error.message);}
     }
   });
-  window.Views = {diary:()=>"",home,calendar,mountCalendar,study,club,knowledge,refreshSearch,resumeSearch,traceChart};
+  document.addEventListener("keydown",event=>{
+    const button=event.target.closest(".today-week button");
+    if(!button||event.altKey||event.ctrlKey||event.metaKey||event.isComposing)return;
+    const keys=["ArrowLeft","ArrowRight","Home","End"];
+    if(!keys.includes(event.key))return;
+    event.preventDefault();
+    const day=button.dataset.viewId;
+    const to=event.key==="Home"?monday(day):event.key==="End"?offset(monday(day),6):offset(day,event.key==="ArrowLeft"?-1:1);
+    selectDay(window.Work.state(),to,false);
+    document.querySelector(".today-week [aria-pressed=true]")?.focus({preventScroll:true});
+  });
+  window.Views = {refreshCourse,eventDetails,openRecord,sharedNotebook,manageTasks,locateCourse,diary:()=>"",home,calendar,mountCalendar,study,club,knowledge,refreshSearch,resumeSearch,traceChart};
 })();

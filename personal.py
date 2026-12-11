@@ -9,7 +9,7 @@ import threading
 from contextlib import closing
 from datetime import date
 from pathlib import Path
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import station_records
 from sources import PERSONAL, RECORDS, REVIEW, now, project_dir
@@ -53,33 +53,102 @@ def cloud_history_page(page, through):
             (first,min(first+15,through)))]
 
 
-def tasks():
-    with closing(connect()) as db:
-        return [dict(r) for r in db.execute(
-            "SELECT id,title,due,done FROM tasks ORDER BY done,due='',due,created,id")]
+def tasks(db=None):
+    if db is None:
+        with closing(connect()) as conn:
+            return tasks(conn)
+    return [dict(r) for r in db.execute(
+        "SELECT id,title,due,done FROM tasks ORDER BY done,due='',due,created,id")]
+
+
+def _task_snapshot(db):
+    rows = tasks(db)
+    station_records.reconcile(db, {"tasks": rows}, now(), tasks_only=True)
+    return rows
+
+
+def _write_task(db, data):
+    """Check the version, mutate the row and journal both scopes under a single writer lock."""
+    ident = str(UUID(str(data.get("id", ""))))
+    action = data.get("action")
+    expected = data.get("expectedRevision")
+    if "expectedRevision" in data and (type(expected) is not int or not 1 <= expected < 2**63):
+        raise ValueError("请先加载最新的待办版本。")
+    rows = _task_snapshot(db)
+    row = next((item for item in rows if item["id"] == ident), None)
+    if action == "add":
+        title = str(data.get("title") or "").strip()
+        due = str(data.get("due") or "").strip()
+        if not 1 <= len(title) <= 120:
+            raise ValueError("事项名称需要 1 至 120 个字。")
+        if due:
+            try:
+                due = date.fromisoformat(due).isoformat()
+            except ValueError:
+                raise ValueError("请填写有效的截止日期。") from None
+        if row:
+            if (row["title"], row["due"]) != (title, due):
+                raise station_records.RevisionConflict("待办编号已用于其他内容，请核对后重试。")
+            return dict(tasks=rows, changed=False, revision=row["revision"])
+        db.execute("INSERT INTO tasks(id,title,due,created) VALUES(?,?,?,?)", (ident,title,due,now()))
+        rows = _task_snapshot(db)
+        revision = next(item["revision"] for item in rows if item["id"] == ident)
+        return dict(tasks=rows, changed=True, revision=revision)
+
+    if action not in ("set", "undo") or (action == "set" and type(data.get("done")) is not bool):
+        raise ValueError("未知的待办操作。")
+    if action == "undo" and expected is None:
+        raise ValueError("撤销需要待办的保存版本。")
+    op_id = str(UUID(str(data["opId"]))) if "opId" in data else str(uuid4())
+    requested = int(data["done"]) if action == "set" else None
+    if not row:
+        raise station_records.RevisionConflict("待办已移除，请刷新后核对。")
+    current = row["revision"]
+    receipt = db.execute("SELECT * FROM task_operations WHERE op_id=?", (op_id,)).fetchone()
+    if receipt:
+        if ((ident,action,expected,requested) != tuple(receipt[k] for k in ("task_id","action","expected","done"))
+                or receipt["revision"] != current):
+            raise station_records.RevisionConflict("待办或操作内容已变化，请刷新后核对。")
+        response = dict(tasks=rows, changed=False, revision=current, duplicate=True)
+        if action == "set" and receipt["prior"] != requested:
+            response["undo"] = dict(action="undo", id=ident, expectedRevision=current)
+        return response
+    if expected is not None and current != expected:
+        raise station_records.RevisionConflict("待办已在别处修改，未覆盖新版本。请刷新后核对。")
+    if action == "undo":
+        # Restore only the prior value of the very write that created this revision.
+        prior = db.execute("""SELECT prior FROM task_operations WHERE task_id=? AND revision=?
+                              AND action='set' AND prior<>done""", (ident,current)).fetchone()
+        if not prior:
+            raise station_records.RevisionConflict("该版本没有可撤销的状态修改，请刷新后核对。")
+        desired = prior["prior"]
+    else:
+        desired = requested
+    changed = desired != row["done"]
+    if changed:
+        db.execute("UPDATE tasks SET done=? WHERE id=?", (desired,ident))
+        rows = _task_snapshot(db)
+    revision = next(item["revision"] for item in rows if item["id"] == ident)
+    db.execute("INSERT INTO task_operations VALUES(?,?,?,?,?,?,?)",
+               (op_id,ident,action,expected,requested,row["done"],revision))
+    result = dict(tasks=rows, changed=changed, revision=revision)
+    if action == "set" and changed:
+        result["undo"] = dict(action="undo", id=ident, expectedRevision=revision)
+    return result
 
 
 def update_task(data):
-    ident = str(UUID(str(data.get("id", ""))))
     with LOCK, closing(connect()) as db, db:
-        if data.get("action") == "add":
-            title = str(data.get("title") or "").strip()
-            due = str(data.get("due") or "").strip()
-            if not 1 <= len(title) <= 120:
-                raise ValueError("事项名称需要 1 至 120 个字。")
-            if due:
-                try:
-                    due = date.fromisoformat(due).isoformat()
-                except ValueError:
-                    raise ValueError("请填写有效的截止日期。") from None
-            db.execute("INSERT INTO tasks(id,title,due,created) VALUES(?,?,?,?) ON CONFLICT(id) DO NOTHING",
-                       (ident,title,due,now()))
-        elif data.get("action") == "set" and type(data.get("done")) is bool:
-            if not db.execute("UPDATE tasks SET done=? WHERE id=?", (int(data["done"]),ident)).rowcount:
-                raise ValueError("未找到该事项，请刷新。")
-        else:
-            raise ValueError("未知的待办操作。")
-    backup()
+        db.execute("BEGIN IMMEDIATE")
+        result = _write_task(db, data)
+    if result["changed"]:
+        # The transaction has committed. Reporting a failed backup as a failed
+        # write would encourage a second submission and suppress publication.
+        try:
+            backup()
+        except (OSError, sqlite3.Error):
+            result["warning"] = "本机备份失败，请稍后重试备份。"
+    return result
 
 
 def backup():

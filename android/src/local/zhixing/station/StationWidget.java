@@ -123,6 +123,7 @@ public final class StationWidget extends AppWidgetProvider {
         TimetableSlot lead=privateHost?null:agenda.lead;
         String status="今日课表",clock="",title="暂无已排课程",room="查看周课表",item="";
         if(privateHost){title="知行工作站";room="解锁后查看课表";}
+        else if(empty && DeviceAccess.restricted(c)){title="课表访问受限";room="打开工作站查看授权";}
         else if(empty){title="尚无课表缓存";room="打开工作站同步";}
         else if(lead!=null){
             String day=lead.day.equals(today)?"今天":lead.day.equals(today.plusDays(1))?"明天":lead.day.getMonthValue()+"月"+lead.day.getDayOfMonth()+"日";

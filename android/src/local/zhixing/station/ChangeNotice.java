@@ -6,7 +6,6 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Context;
-import android.content.Intent;
 import android.content.pm.PackageManager;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -19,6 +18,11 @@ import java.util.Map;
 final class ChangeNotice {
     private static final String CHANNEL = "study-changes";
     private static final int ID = 7022;
+
+    static void hide(Context c){
+        NotificationManager manager=c.getSystemService(NotificationManager.class);
+        if(manager!=null)manager.cancel(ID);
+    }
 
     static void afterSync(Context context, long previous) {
         if (previous < 0 || MainActivity.isForeground() ||
@@ -85,9 +89,7 @@ final class ChangeNotice {
         NotificationManager manager=c.getSystemService(NotificationManager.class);
         if (manager==null || !manager.areNotificationsEnabled()) return;
         manager.createNotificationChannel(new NotificationChannel(CHANNEL,"课务与截止变更",NotificationManager.IMPORTANCE_DEFAULT));
-        Intent open=new Intent(c,MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        if (event) open.putExtra("station.route","calendar").putExtra("station.id",id);
-        PendingIntent tap=PendingIntent.getActivity(c,ID,open,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+        PendingIntent tap=StationWidget.open(c,event?"calendar":"activities",id);
         Notification hidden=new Notification.Builder(c,CHANNEL)
             .setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("知行工作站").setContentText("学习安排有变化").build();
         Notification notification=new Notification.Builder(c,CHANNEL)

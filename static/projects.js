@@ -58,8 +58,8 @@
     const active=state.projects.filter(p=>p.wikiReview?.status!=="archived");
     const history=state.projects.filter(p=>p.wikiReview?.status==="archived");
     return `<div class="pj-center"><div class="pj-pagehead"><div><h1>项目中心</h1><p>从项目记录、代码目录或上次的 Codex 对话继续。</p></div><span>${active.length} 个当前项目</span></div>
-      ${work().dailyStamp(state)}<div class="pj-grid">${active.map(card).join("")||"<p>暂无当前项目。</p>"}</div>
-      ${history.length?'<details class="v-card"><summary>历史项目 · '+history.length+'</summary><div class="pj-grid">'+history.map(card).join("")+'</div></details>':""}</div>`;
+      ${work().dailyStamp(state)}<div class="pj-grid" data-scope="active">${active.map(card).join("")||"<p>暂无当前项目。</p>"}</div>
+      ${history.length?'<details class="v-card" data-scope="past"><summary>历史项目 · '+history.length+'</summary><div class="pj-grid">'+history.map(card).join("")+'</div></details>':""}</div>`;
   }
 
   function gitDetail(p) {
@@ -104,6 +104,16 @@
       ${localAction("remove",p,"解除关联",id)}</div></li>`;
   }
 
+  // Retain unfinished bindings in this window only, scoped to the owning project.
+  const bindingDrafts=new Map(), savingBindings=new Set();
+  function remember(form){
+    const f=form.elements;
+    bindingDrafts.set(form.dataset.pjForm,{
+      mode:f.candidate.disabled?"paste":"select",candidate:f.candidate.value,
+      link:f.link.value,tag:f.tag.value,main:!!f.main?.checked
+    });
+  }
+
   async function manage(id) {
     const p=project(id);
     if (!p) return work().toast("项目未登记。");
@@ -122,7 +132,15 @@
       <p class="pj-feedback" aria-live="polite"></p><button type="submit" class="pj-btn pj-primary">保存绑定</button></form>
       <div class="pj-actions">${action("start",p,"新建 Codex 对话","","plus")}${action("project",p,"项目详情")}</div></div>`);
     const form=document.querySelector("[data-pj-form]");
-    const select=form.elements.candidate;
+    const select=form.elements.candidate,draft=bindingDrafts.get(id);
+    if(draft){
+      form.elements.link.value=draft.link;
+      form.elements.tag.value=draft.tag;
+      if(form.elements.main)form.elements.main.checked=draft.main;
+      mode(form,draft.mode,false);
+    }
+    form.addEventListener("input",()=>remember(form));
+    form.addEventListener("change",()=>remember(form));
     try {
       const candidates=await work().api("/api/candidates?project="+encodeURIComponent(id));
       if (!form.isConnected) return;
@@ -130,6 +148,7 @@
       const choices=candidates.filter(chat=>!ids.has(chat.id));
       select.replaceChildren(new Option(choices.length ? "请选择一条对话" : "暂无可绑定的项目对话，可切换到粘贴深链", ""));
       choices.forEach(chat=>select.add(new Option(`${chat.title || "未命名对话"} · ${chat.id.slice(-8)}`,chat.id)));
+      if(draft?.candidate && choices.some(chat=>chat.id===draft.candidate))select.value=draft.candidate;
     } catch(error) {
       if (!form.isConnected) return;
       select.replaceChildren(new Option("项目对话目录读取失败",""));
@@ -166,14 +185,17 @@
     return launch(id,main.id);
   }
 
-  function mode(form, selected) {
+  function mode(form, selected, focus=true) {
     const choose=selected==="select";
     form.elements.candidate.disabled=!choose;
     form.elements.link.disabled=choose;
     form.elements.link.required=!choose;
     form.querySelectorAll("[data-pj-panel]").forEach(panel => {panel.hidden=panel.dataset.pjPanel!==selected;});
     form.querySelectorAll("[data-mode]").forEach(button => {button.setAttribute("aria-pressed",String(button.dataset.mode===selected));});
-    (choose ? form.elements.candidate : form.elements.link).focus();
+    if(focus){
+      remember(form);
+      (choose ? form.elements.candidate : form.elements.link).focus();
+    }
   }
 
   document.addEventListener("submit",async event=>{
@@ -182,19 +204,24 @@
     event.preventDefault();
     const status=form.querySelector(".pj-feedback");
     const submit=form.querySelector("button[type=submit]");
-    if (submit.disabled) return;
-    submit.disabled=true;
     const id=form.dataset.pjForm;
+    if (submit.disabled || savingBindings.has(id)) return;
+    savingBindings.add(id);
+    submit.disabled=true;
+    const draft=bindingDrafts.get(id);
+    let saved=false;
     const chosen=form.elements.candidate.disabled ? form.elements.link.value.trim() : form.elements.candidate.value;
     try {
       if (!chosen) throw new Error("请选择对话或填写本地深链。");
       await work().api("/api/chat",{project:id,action:"bind",id:chosen,tag:form.elements.tag.value.trim(),main:!!form.elements.main?.checked});
+      saved=true;
+      if(bindingDrafts.get(id)===draft)bindingDrafts.delete(id);
       await work().reload();
-      if (form.isConnected) await manage(id);
+      if (form.isConnected && !bindingDrafts.has(id)) await manage(id);
       work().toast("已保存项目对话绑定");
     } catch(error) {
-      status.textContent=error.message;
-    } finally {submit.disabled=false;}
+      status.textContent=saved?"绑定已保存，列表刷新失败。请刷新数据。":error.message;
+    } finally {savingBindings.delete(id);submit.disabled=false;}
   });
 
   document.addEventListener("click",async event=>{
@@ -212,14 +239,25 @@
       } else if (key==="check") {
         btn.textContent="正在核实…";
         const check=await work().api("/api/remote",{project:id});
-        await work().reload();
-        if (btn.isConnected) open(id);
+        const detail=btn.closest("[data-project-detail]");
+        if(!detail?.isConnected || detail.dataset.projectDetail!==id)return;
+        const current=project(id);
+        if(!current || current.git?.sha!==check.local || current.git.remoteKey!==check.remoteKey){
+          work().toast("项目分支已变化，请刷新后重新核实。");
+          return;
+        }
+        current.remoteCheck=check;
+        const section=btn.closest("section");
+        const focused=document.activeElement===btn || document.activeElement===document.body;
+        section.innerHTML="<h3>Git 状态</h3>"+gitDetail(current);
+        if(focused)section.querySelector('[data-pj="check"]')?.focus({preventScroll:true});
         work().toast(check.state);
       } else if (key==="resume") {
         await launch(id,btn.dataset.chat);
       } else if (key==="promote" || key==="remove") {
         const chat=p.chats.find(c=>c.id===btn.dataset.chat);
         if (!chat) throw new Error("对话关联已变化，请重新加载。");
+        if(key==="remove" && !window.confirm(`解除「${p.name}」与「${chat.title}」的关联？原对话会保留。`))return;
         const data=key==="remove" ? {action:"remove"} : {action:"bind",main:true,title:chat.title,tag:chat.tag};
         await work().api("/api/chat",{project:id,id:chat.id,...data});
         await work().reload();
@@ -227,9 +265,11 @@
         work().toast(key==="remove" ? "已解除项目关联" : "已切换主要对话");
       }
     } catch(error) {
-      work().toast(error.message);
-      if (key==="check") btn.textContent="核实远端状态";
-    } finally {btn.disabled=false;}
+      if (btn.isConnected) work().toast(error.message);
+    } finally {
+      if(key==="check")btn.textContent="核实远端状态";
+      btn.disabled=false;
+    }
   });
   window.Projects={page,open,manage,continue:continueMain,start:id=>launch(id,null)};
 })();

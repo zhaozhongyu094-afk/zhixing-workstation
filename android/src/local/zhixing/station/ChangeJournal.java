@@ -18,7 +18,8 @@ final class ChangeJournal extends SQLiteOpenHelper {
         if(instance==null)instance=new ChangeJournal(context.getApplicationContext());
         return instance;
     }
-    private ChangeJournal(Context c){super(c,"received-changes.sqlite3",null,1);}
+    private final Context context;
+    private ChangeJournal(Context c){super(c,"received-changes.sqlite3",null,1);context=c;}
     @Override public void onCreate(SQLiteDatabase db){
         db.execSQL("CREATE TABLE changes(seq INTEGER PRIMARY KEY, entry TEXT NOT NULL)");
         db.execSQL("CREATE TABLE stream(current INTEGER NOT NULL)");
@@ -72,7 +73,7 @@ final class ChangeJournal extends SQLiteOpenHelper {
         }catch(org.json.JSONException bad){throw new IllegalStateException(bad);}
         return out;
     }
-    @JavascriptInterface public String history(long beforeSeq,int limit){return rows(beforeSeq,limit).toString();}
+    @JavascriptInterface public String history(long beforeSeq,int limit){return DeviceAccess.restricted(context)?"[]":rows(beforeSeq,limit).toString();}
     void decorate(JSONObject snapshot)throws Exception{
         if(!snapshot.has("journalHead"))return;
         long at=received(),head=snapshot.getLong("journalHead");

@@ -86,7 +86,19 @@ final class DeviceAccess implements DiarySync.Link {
         SharedPreferences device=prefs(c);
         return "revoked".equals(device.getString("state","")) && device.edit().putBoolean("requestNewIdentity",true).commit();
     }
-    static String state(Context c){return prefs(c).getString("state","new");}
+    static String state(Context c){
+        SharedPreferences p=prefs(c);
+        // A newly generated replacement identity has not been approved yet.
+        try{
+            if(!p.contains("state"))return p.contains("id")?"pending":"new";
+            String value=p.getString("state","");
+            return "active".equals(value)||"revoked".equals(value)?value:"pending";
+        }catch(ClassCastException invalid){return "pending";}
+    }
+    static boolean restricted(Context c){
+        String value=state(c);
+        return "pending".equals(value) || "revoked".equals(value);
+    }
     private static HttpsURLConnection connect(String path)throws Exception{
         HttpsURLConnection c=(HttpsURLConnection)new URL(ORIGIN+path).openConnection(Proxy.NO_PROXY);
         c.setInstanceFollowRedirects(false);c.setUseCaches(false);c.setConnectTimeout(5000);c.setReadTimeout(15000);

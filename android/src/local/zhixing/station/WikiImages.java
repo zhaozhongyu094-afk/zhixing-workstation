@@ -17,10 +17,15 @@ final class WikiImages {
     private Set<String> paths;
     private long observed=-1;
     private final WikiImages cloud;
-    private WikiImages(File f){archive=f;cloud=null;}
-    WikiImages(Context c){archive=new File(c.getFilesDir(),"wiki-images.zip");cloud=cloud(c);}
+    private final Context context;
+    private WikiImages(Context c,boolean synced){
+        context=c.getApplicationContext();
+        archive=new File(c.getFilesDir(),synced?"synced-wiki-images.zip":"wiki-images.zip");
+        cloud=synced?null:cloud(c);
+    }
+    WikiImages(Context c){this(c,false);}
 
-    static WikiImages cloud(Context c){return new WikiImages(new File(c.getFilesDir(),"synced-wiki-images.zip"));}
+    static WikiImages cloud(Context c){return new WikiImages(c,true);}
     private static String mime(String path){
         if(path==null || !(path.startsWith("wiki/") || path.startsWith("raw/90-Attachments/") ||
            path.startsWith("raw/40-Learning/") || path.startsWith("raw/10-Projects/")) ||
@@ -32,6 +37,7 @@ final class WikiImages {
         return p.endsWith(".webp")?"image/webp":null;
     }
     @JavascriptInterface public synchronized boolean has(String path){
+        if(DeviceAccess.restricted(context))return false;
         if(cloud!=null && cloud.has(path))return true;
         if(paths==null || observed!=archive.lastModified()){
             observed=archive.lastModified();
@@ -44,6 +50,7 @@ final class WikiImages {
         return paths.contains(path);
     }
     synchronized WebResourceResponse open(String path){
+        if(DeviceAccess.restricted(context))return missing();
         if(cloud!=null && cloud.has(path))return cloud.open(path);
         if(!has(path))return missing();
         try{

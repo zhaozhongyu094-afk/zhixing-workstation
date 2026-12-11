@@ -63,16 +63,16 @@ public class MainActivity extends Activity {
     private int dp(int n) { return Math.round(n * getResources().getDisplayMetrics().density); }
     private Button button(String label) {
         Button b = new Button(this, null, android.R.attr.borderlessButtonStyle);
-        b.setText(label); b.setTextSize(14); b.setAllCaps(false); b.setTextColor(0xff244775);
+        b.setText(label); b.setTextSize(14); b.setAllCaps(false); b.setTextColor(0xff242321);
         applyButtonFeedback(b,true);
         b.setMinimumWidth(dp(54)); b.setMinWidth(dp(54)); return b;
     }
     private void applyButtonFeedback(Button b,boolean filled){
         int left=b.getPaddingLeft(),top=b.getPaddingTop(),right=b.getPaddingRight(),bottom=b.getPaddingBottom();
         StateListDrawable background=new StateListDrawable();
-        background.addState(new int[]{android.R.attr.state_pressed},buttonFace(0xffe2e9ea,0xffbfcdd0));
-        background.addState(new int[]{android.R.attr.state_focused},buttonFace(0xfff6fafb,0xff226697));
-        background.addState(new int[]{},buttonFace(filled?0xfff6fafb:0,filled?0xffd5dfe3:0));
+        background.addState(new int[]{android.R.attr.state_pressed},buttonFace(0xffeae8e3,0xffc4c0ba));
+        background.addState(new int[]{android.R.attr.state_focused},buttonFace(0xfffffefc,0xff242321));
+        background.addState(new int[]{},buttonFace(filled?0xfffffefc:0,filled?0xffe4e1db:0));
         b.setBackground(background);
         b.setPadding(left,top,right,bottom);
     }
@@ -98,18 +98,34 @@ public class MainActivity extends Activity {
             view.setPadding(safe.left,safe.top,safe.right,safe.bottom);
             return android.view.WindowInsets.CONSUMED;
         });
-        root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(0xfff3f7fc);
+        root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(0xfff7f6f3);
         setContentView(root);
-        root.post(()->{
-            android.view.WindowInsetsController bars=root.getWindowInsetsController();
-            if(bars!=null){
-                int light=android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|
-                        android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
-                bars.setSystemBarsAppearance(light,light);
-            }
-        });
+        root.post(()->applyTheme(store.getBoolean("warmDark",false)));
         queueRoute(getIntent());openDashboard();
         refreshLocal();SyncJob.schedule(this);StationWidget.update(this);
+    }
+    private void applyTheme(boolean dark){
+        if(isDestroyed() || web==null)return;
+        int color=dark?0xff1d1c1a:0xfff7f6f3;
+        root.setBackgroundColor(color);
+        web.setBackgroundColor(color);
+        android.view.WindowInsetsController bars=root.getWindowInsetsController();
+        if(bars!=null){
+            int light=android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|
+                    android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+            bars.setSystemBarsAppearance(dark?0:light,light);
+        }
+    }
+    // One visual preference only. The page remains offline and cannot request native operations.
+    private final class Theme {
+        @android.webkit.JavascriptInterface public void setDark(boolean dark){
+            runOnUiThread(()->{
+                if(isDestroyed() || web==null)return;
+                if(store.getBoolean("warmDark",false)!=dark)
+                    store.edit().putBoolean("warmDark",dark).apply();
+                applyTheme(dark);
+            });
+        }
     }
     private void refreshLocal(){
         String current=StationSync.savedPayload(this);
@@ -160,7 +176,7 @@ public class MainActivity extends Activity {
         String state=DeviceAccess.state(this),code=DeviceAccess.displayCode(this);
         boolean approved="active".equals(state);
         String message=approved?"本机已获授权，将自动接收工作站和 Wiki 更新。":
-            "revoked".equals(state)?"此设备的授权已撤销。重新申请会生成新的识别码，由电脑重新批准。已保存的笔记和课表会保留。":
+            "revoked".equals(state)?"此设备的授权已撤销。重新申请会生成新的识别码，由电脑重新批准。受限资料已隐藏，设备上的离线文件和个人本地记录仍会保留。":
             "请在电脑工作站的设备管理中核对下方识别码，批准这台手机。";
         if(!code.isEmpty())message+="\n\n设备识别码  "+code;
         message+="\n\n同步服务  "+DeviceAccess.ORIGIN;
@@ -168,7 +184,7 @@ public class MainActivity extends Activity {
         if(!release.isEmpty())message+="\n软件更新  "+release;
         LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(24),dp(12),dp(24),0);
-        TextView info=new TextView(this);info.setText(message);info.setTextSize(15);info.setTextColor(0xff263849);panel.addView(info);
+        TextView info=new TextView(this);info.setText(message);info.setTextSize(15);info.setTextColor(0xff242321);panel.addView(info);
         Button notify=button("消息通知");notify.setOnClickListener(v->notificationSettings());panel.addView(notify);
         AlertDialog.Builder box=new AlertDialog.Builder(this).setTitle("本机设备").setView(panel)
             .setNegativeButton("关闭",null).setPositiveButton(approved?"立即检查":"revoked".equals(state)?"重新申请":"检查授权",(d,b)->{
@@ -272,13 +288,14 @@ public class MainActivity extends Activity {
         if(fallback!=null){root.removeView(fallback);fallback=null;fallbackStatus=null;}
         ready=false;lastChrome="";
         try{web=new WebView(this);}catch(RuntimeException | LinkageError error){web=null;showFallback();return;}
-        web.setBackgroundColor(0xfff3f7fc);
+        web.setBackgroundColor(0xfff7f6f3);
         web.getSettings().setJavaScriptEnabled(true); web.getSettings().setDomStorageEnabled(true); web.getSettings().setAllowFileAccess(false);
         web.getSettings().setAllowContentAccess(false); web.getSettings().setBlockNetworkLoads(true);
         if(wikiImages==null)wikiImages=new WikiImages(this);
         web.addJavascriptInterface(wikiImages,"StationImages");
         web.addJavascriptInterface(new DiarySync.Bridge(this,()->handler.post(this::requestSync)),"StationDiary");
         web.addJavascriptInterface(new WorkspaceSync.Bridge(this,()->handler.post(this::requestSync)),"StationWorkspace");
+        web.addJavascriptInterface(new Theme(),"StationTheme");
         web.addJavascriptInterface(new Notebook(),"StationNotebook");
         web.addJavascriptInterface(new LiveStatus.Bridge(this),"StationFocus");
         web.addJavascriptInterface(OfflineWiki.open(this),"StationWiki");

@@ -42,6 +42,7 @@ UPDATE_LOCK=threading.Lock()
 cache={}
 cache_time=0
 verified={}
+remote_checks={}
 
 ACTIVITIES=[
     dict(id="club:training-first-four",title="前四次考核统一收件", group="新生培训", category="成员提交截止", date="2026-12-06", time="23:59",
@@ -107,7 +108,7 @@ def current_state(force, *, desktop=False):
     inbox=WIKI/"raw/00-Inbox"
     stamp=now()
     result=dict(src,baseEvents=None,events=rows,
-                sources=src["sources"]|refs,projects=projects,tasks=personal.tasks(),today=stamp[:10],
+                sources=src["sources"]|refs,projects=projects,today=stamp[:10],
                 activities=[r.copy() for r in src["activities"]],unscheduled=[r.copy() for r in src["unscheduled"]],
                 inbox=sorted(x.name for x in inbox.glob("*.md")),backup=str(RECORDS/"backups"))
     for domain in ("events", "unscheduled"):
@@ -116,6 +117,7 @@ def current_state(force, *, desktop=False):
     packet = wiki_daily.load(WIKI, RECORDS/"desktop-wiki-daily.sqlite3")
     with closing(personal.connect()) as db, db:
         db.execute("BEGIN IMMEDIATE")
+        result["tasks"]=personal.tasks(db)
         station_records.apply_overrides(db,result)
         edits = {key:json.loads(patch) for key,patch in db.execute(
             "SELECT id,patch FROM record_overrides WHERE domain='activities'")}
@@ -277,10 +279,10 @@ class Handler(BaseHTTPRequestHandler):
             if path=="/api/tasks":
                 with MUTEX:
                     snapshot()
-                    personal.update_task(data)
-                    tasks=snapshot()["tasks"]
-                    mobile_sync.wake_publisher.set()
-                return self.reply(200,{"tasks":tasks})
+                    result=personal.update_task(data)
+                    if result["changed"]:
+                        mobile_sync.wake_publisher.set()
+                return self.reply(200,result)
             if path=="/api/records":
                 return self.reply(200,revise_record(data))
             if path=="/api/devices":
@@ -298,8 +300,15 @@ class Handler(BaseHTTPRequestHandler):
             if path=="/api/refresh":
                 return self.reply(200,desktop_snapshot(True))
             if path=="/api/remote":
+                # Keep network I/O outside MUTEX. A later check wins even if it completes first.
+                request_token=object()
+                with MUTEX:
+                    remote_checks[key]=request_token
                 checked=remote_state(project_dir(key))
-                verified[key]=checked
+                with MUTEX:
+                    if remote_checks.get(key) is not request_token:
+                        raise station_records.RevisionConflict("此项目已有更新的远端核验请求。")
+                    verified[key]=checked
                 return self.reply(200,checked)
             if path=="/api/chat":
                 if data.get("action") not in ("bind","remove"):
@@ -387,6 +396,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(200,row[0].encode("utf8"),"text/plain; charset=utf-8")
         static = {"/":"index.html"}
         static.update({"/"+name:name for name in ("workstation.css","workstation.js","mark.svg",
+                                                  "today.css","warm.css","command.js",
                                                   "views.js","views.css","projects.js","projects.css","zglass.css","timetable.js","timetable.css","notereader.js","notereader.css",
                                                   "diary.js","diary.css","reader-vendor/markdown-it.min.js","reader-vendor/temml.min.js",
                                                   "reader-vendor/temml.css","reader-vendor/Temml.woff2")})

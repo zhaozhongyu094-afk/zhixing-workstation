@@ -29,7 +29,8 @@ final class OfflineWiki extends SQLiteOpenHelper {
         if(instance==null)instance=new OfflineWiki(context.getApplicationContext());
         return instance;
     }
-    private OfflineWiki(Context context){super(context,"offline-wiki.sqlite3",null,2);}
+    private final Context context;
+    private OfflineWiki(Context context){super(context,"offline-wiki.sqlite3",null,2);this.context=context;}
     @Override public void onCreate(SQLiteDatabase db){
         db.execSQL("CREATE TABLE notes(path TEXT PRIMARY KEY,title TEXT NOT NULL,updated TEXT,summary TEXT,body TEXT NOT NULL,bucket INTEGER NOT NULL DEFAULT -1)");
         createSyncState(db);
@@ -105,6 +106,7 @@ final class OfflineWiki extends SQLiteOpenHelper {
         }finally{db.endTransaction();}
     }
     @JavascriptInterface public String commit(){
+        if(DeviceAccess.restricted(context))return "";
         String value=syncState().get(-2);return value==null?"":value;
     }
 
@@ -138,6 +140,7 @@ final class OfflineWiki extends SQLiteOpenHelper {
         }finally{db.endTransaction();}
     }
     @JavascriptInterface public String catalog(){
+        if(DeviceAccess.restricted(context))return "[]";
         JSONArray arr=new JSONArray();
         try(Cursor c=getReadableDatabase().rawQuery("SELECT path,title,updated,summary FROM notes ORDER BY updated DESC,title",null)){
             MessageDigest digest=MessageDigest.getInstance("SHA-256");
@@ -152,13 +155,14 @@ final class OfflineWiki extends SQLiteOpenHelper {
     }
     @JavascriptInterface public String matches(String q){
         JSONArray result=new JSONArray();
-        if(q==null||q.trim().isEmpty())return result.toString();
+        if(DeviceAccess.restricted(context)||q==null||q.trim().isEmpty())return result.toString();
         try(Cursor c=getReadableDatabase().rawQuery("SELECT path FROM notes WHERE instr(lower(body),lower(?))>0",new String[]{q})){
             while(c.moveToNext())result.put(c.getString(0));
         }
         return result.toString();
     }
     @JavascriptInterface public String body(String path){
+        if(DeviceAccess.restricted(context))return null;
         try(Cursor c=getReadableDatabase().rawQuery("SELECT body FROM notes WHERE path=?",new String[]{path})){
             return c.moveToFirst()?c.getString(0):null;
         }

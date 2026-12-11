@@ -32,13 +32,23 @@ final class StationSync {
         running=true;Context app=context.getApplicationContext();
         WORK.execute(()->{
             long previous=-1;
+            boolean blocked=DeviceAccess.restricted(app);
             try{previous=ChangeJournal.open(app).received();run(app);}catch(Exception e){
                 String message=e instanceof DeviceAccess.HttpFailure && ((DeviceAccess.HttpFailure)e).code==429?
                     "请稍后再试":"暂时无法连接同步服务";
                 store(app).edit().putBoolean("dashboardCheckFailed",true).apply();
                 status(app,message);
             }finally{
-                try{if(previous>=0)ChangeNotice.afterSync(app,previous);}catch(RuntimeException ignored){}
+                boolean restricted=DeviceAccess.restricted(app);
+                if(restricted || blocked){
+                    // Rebuild system surfaces even if re-approval returned the same (204) snapshot.
+                    try{StationWidget.update(app);}catch(RuntimeException ignored){}
+                    try{ClassReminder.reconcile(app,null,System.currentTimeMillis());}catch(RuntimeException ignored){}
+                }
+                try{
+                    if(restricted)ChangeNotice.hide(app);
+                    else if(previous>=0)ChangeNotice.afterSync(app,previous);
+                }catch(RuntimeException ignored){}
                 notifyListeners(true);
             }
         });
@@ -56,7 +66,9 @@ final class StationSync {
     private static String storedText(SharedPreferences p,String key){
         try{return p.getString(key,"");}catch(ClassCastException damaged){return "";}
     }
-    static String savedPayload(Context c){return storedText(store(c),"snapshot");}
+    static String savedPayload(Context c){
+        return DeviceAccess.restricted(c)?"":storedText(store(c),"snapshot");
+    }
     private static String savedHash(String text)throws NoSuchAlgorithmException{
         return DeviceAccess.hex(MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8)));
     }
@@ -69,8 +81,15 @@ final class StationSync {
     }
     private static void status(Context c,String message){store(c).edit().putString("syncStatus",message).apply();}
     static String status(Context c){return store(c).getString("syncStatus","");}
+    static JSONObject cachedDashboard(Context c){
+        return validCache(store(c),savedPayload(c));
+    }
+    static boolean feature(JSONObject packet,String name){
+        JSONObject flags=packet==null?null:packet.optJSONObject("features");
+        return flags!=null && Boolean.TRUE.equals(flags.opt(name));
+    }
     static JSONObject snapshot(Context c){
-        JSONObject packet=validCache(store(c),savedPayload(c));
+        JSONObject packet=cachedDashboard(c);
         if(packet!=null)try{ChangeJournal.open(c).decorate(packet);}catch(Exception unavailable){}
         return packet;
     }
@@ -97,8 +116,10 @@ final class StationSync {
             if(StationProfile.DIARY_STAGE)return;
         }
         String dataStatus;
+        boolean confirmed=false;
         try{
             boolean changed=dashboard(context,device::get,master,StationSync::wanted);
+            confirmed=true; // Includes a server-confirmed 204 against an intact cache.
             dataStatus=changed?"日程与事项已更新":"日程与事项已是最新";
             if(changed){ClassReminder.refresh(context);StationWidget.update(context);}
         }
@@ -107,12 +128,15 @@ final class StationSync {
             store(context).edit().putBoolean("dashboardCheckFailed",true).apply();
             dataStatus=e instanceof DeviceAccess.HttpFailure && ((DeviceAccess.HttpFailure)e).code==404?"尚无日程快照":"日程与事项暂未更新";
         }
-        JSONObject packet=validCache(store(context),savedPayload(context));
+        JSONObject packet=cachedDashboard(context);
+        // A failed refresh leaves the offline copy intact. Only this round's
+        // confirmed feature flags can authorize optional network transfers.
+        JSONObject grants=confirmed?packet:null;
         try{
             if(packet!=null && packet.has("journalHead"))ChangeJournal.open(context).accept(packet.optJSONArray("changes")==null?
                 new org.json.JSONArray():packet.getJSONArray("changes"),packet.getLong("journalHead"));
         }catch(Exception unavailable){}
-        if(packet!=null && packet.optJSONObject("features")!=null && packet.getJSONObject("features").optBoolean("workspace")){
+        if(feature(grants,"workspace") && wanted()){
             try{WorkspaceSync.round(context,device);}catch(Exception e){if(authorizationError(context,device,e))return;dataStatus+=" · 个人记录待同步";}
         }
         status(context,dataStatus);notifyListeners(false);
@@ -120,7 +144,7 @@ final class StationSync {
         String wikiStatus;
         try{wikiStatus=CloudWiki.sync(context,device,master,StationSync::wanted)>0?"Wiki 已更新":"Wiki 已是最新";}
         catch(Exception e){if(authorizationError(context,device,e))return;wikiStatus="Wiki 暂未更新";}
-        if(packet!=null && packet.optJSONObject("features")!=null && packet.getJSONObject("features").optBoolean("images") && wanted()){
+        if(feature(grants,"images") && wanted()){
             try{CloudImages.sync(context,device,master,StationSync::wanted);}
             catch(Exception e){if(authorizationError(context,device,e))return;wikiStatus+=" · 配图待更新";}
         }
@@ -147,7 +171,7 @@ final class StationSync {
     }
     static String deviceStatus(Context c){
         String state=DeviceAccess.state(c);
-        if("revoked".equals(state))return "此设备授权已撤销，已保存内容可离线使用";
+        if("revoked".equals(state))return "此设备授权已撤销，本机副本已保留，重新批准后可查看";
         if("pending".equals(state))return "待电脑批准 · "+DeviceAccess.displayCode(c);
         return "正在登记设备";
     }
@@ -164,12 +188,12 @@ final class StationSync {
     }
     static boolean dashboard(Context context,DashboardRequest device,byte[] master,BooleanSupplier active)throws Exception{
         SharedPreferences p=store(context);
-        String saved=savedPayload(context),tag=storedText(p,"dashboardRevision"),hash=storedText(p,"dashboardHash");
+        String saved=storedText(p,"snapshot"),tag=storedText(p,"dashboardRevision"),hash=storedText(p,"dashboardHash");
         boolean conditional=tag.matches("[a-f0-9]{64}") && validCache(p,saved)!=null;
         DeviceAccess.Reply reply=device.get(conditional?"op=data&known="+tag:"op=data",DeviceAccess.JSON_LIMIT);
         if(!active.getAsBoolean())throw new IOException("同步已取消");
         if(reply.code==204 && conditional){
-            if(saved.equals(savedPayload(context)) && tag.equals(storedText(p,"dashboardRevision")) && hash.equals(storedText(p,"dashboardHash"))){
+            if(saved.equals(storedText(p,"snapshot")) && tag.equals(storedText(p,"dashboardRevision")) && hash.equals(storedText(p,"dashboardHash"))){
                 SharedPreferences.Editor edit=p.edit();
                 if(hash.isEmpty())edit.putString("dashboardHash",savedHash(saved));
                 edit.putLong("dashboardCheckedAt",System.currentTimeMillis()).putBoolean("dashboardCheckFailed",false).apply();

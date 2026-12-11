@@ -44,6 +44,10 @@ def initialize(db):
             seq INTEGER NOT NULL, scope TEXT NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(scope,seq));
         CREATE INDEX IF NOT EXISTS record_feed_scope ON record_feed(scope,seq);
         CREATE TABLE IF NOT EXISTS record_baseline (scope TEXT PRIMARY KEY);
+        CREATE TABLE IF NOT EXISTS task_operations (
+            op_id TEXT NOT NULL PRIMARY KEY, task_id TEXT NOT NULL, action TEXT NOT NULL,
+            expected INTEGER, done INTEGER, prior INTEGER NOT NULL, revision INTEGER NOT NULL);
+        CREATE INDEX IF NOT EXISTS task_operation_revision ON task_operations(task_id,revision);
         CREATE TABLE IF NOT EXISTS record_overrides (
             domain TEXT NOT NULL, id TEXT NOT NULL, patch TEXT NOT NULL, PRIMARY KEY(domain,id));
     """)
@@ -106,12 +110,16 @@ def save_override(db, domain, ident, changes):
     db.execute("INSERT OR REPLACE INTO record_overrides VALUES(?,?,?)", (domain, ident, encoded(patch)))
 
 
-def reconcile(db, state, stamp):
+def reconcile(db, state, stamp, *, tasks_only=False):
     """Compare an entire confirmed state in one transaction. First observation becomes the baseline."""
     for scope, field_lists, destination in (("local", LOCAL_FIELDS, "changes"), ("cloud", CLOUD_FIELDS, "cloudChanges")):
         initialized = db.execute("SELECT 1 FROM record_baseline WHERE scope=?", (scope,)).fetchone() is not None
-        existing = {(r[0], r[1]): (r[2], r[3]) for r in db.execute(
-            "SELECT domain,id,revision,value FROM record_versions WHERE scope=?", (scope,))}
+        # A task write must not treat unrelated, unobserved domains as deletions.
+        query = "SELECT domain,id,revision,value FROM record_versions WHERE scope=?"
+        if tasks_only:
+            field_lists = {"tasks": field_lists["tasks"]}
+            query += " AND domain='tasks'"
+        existing = {(r[0], r[1]): (r[2], r[3]) for r in db.execute(query, (scope,))}
         for domain, fields in field_lists.items():
             seen = set()
             for row in state[domain]:
@@ -144,6 +152,8 @@ def reconcile(db, state, stamp):
             db.execute("UPDATE record_versions SET value=NULL,revision=? WHERE scope=? AND domain=? AND id=?",
                        (revision+1, scope, domain, ident))
             log_change(db, scope, domain, ident, json.loads(prior_text), revision+1, "removed", [], stamp, "")
+        if tasks_only:
+            continue
         if not initialized:
             db.execute("INSERT INTO record_baseline VALUES(?)", (scope,))
         state[destination] = [dict(json.loads(raw), seq=seq) for seq, raw in db.execute(

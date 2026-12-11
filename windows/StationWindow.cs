@@ -64,7 +64,7 @@ internal sealed class StationWindow : Form {
         StartPosition=FormStartPosition.CenterScreen; AutoScaleMode=AutoScaleMode.Dpi;
         var bounds=Screen.FromPoint(Cursor.Position).WorkingArea;
         Size=new Size(Math.Min(1280,(int)(bounds.Width*.92)),Math.Min(900,(int)(bounds.Height*.9)));
-        MinimumSize=new Size(440,360); BackColor=Color.FromArgb(246,247,250);
+        MinimumSize=new Size(440,360); BackColor=Color.FromArgb(247,246,243);
         web.Dock=DockStyle.Fill; web.DefaultBackgroundColor=BackColor;
         Controls.Add(web);
         Shown+=delegate {

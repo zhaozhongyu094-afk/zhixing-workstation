@@ -68,7 +68,6 @@ final class WorkspaceSync {
         prefs.edit().remove("pending").putBoolean("migrated",true).commit();
     }
     static boolean enabled(Context c){
-        try{return new JSONObject(c.getSharedPreferences("phone",0).getString("snapshot","{}")).getJSONObject("features").optBoolean("workspace");}
-        catch(Exception e){return false;}
+        return StationSync.feature(StationSync.cachedDashboard(c),"workspace");
     }
 }

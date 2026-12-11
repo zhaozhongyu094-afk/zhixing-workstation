@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="StationTheme" parent="android:style/Theme.Material.Light.NoActionBar">
-        <item name="android:colorAccent">#17647B</item>
-        <item name="android:windowBackground">#EFF5F6</item>
-        <item name="android:navigationBarColor">#EFF5F6</item>
+        <item name="android:colorAccent">#363431</item>
+        <item name="android:windowBackground">#F7F6F3</item>
+        <item name="android:navigationBarColor">#F7F6F3</item>
         <item name="android:windowLightStatusBar">true</item>
-        <item name="android:colorControlHighlight">#18135365</item>
-        <item name="android:textColorHighlight">#FFAAD9E3</item>
+        <item name="android:colorControlHighlight">#181B1916</item>
+        <item name="android:textColorHighlight">#FFCDC8C1</item>
         <item name="android:textSelectHandleLeft">@drawable/selection_left</item>
         <item name="android:textSelectHandleRight">@drawable/selection_right</item>
         <item name="android:textSelectHandle">@drawable/selection_middle</item>

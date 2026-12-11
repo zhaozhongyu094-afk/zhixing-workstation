@@ -12,7 +12,7 @@ from urllib.parse import urlsplit
 
 
 PREVIEW_STYLE = """
-#nav a:not(:is([href="#home"],[href="#study"],[href="#calendar"],[href="#knowledge"])), #appUpdate, header [data-act=phone],
+#nav a:not(:is([href="#home"],[href="#study"],[href="#calendar"],[href="#knowledge"])), #appUpdate, #devices, #quick, [data-requires-write],
 :is(#main,#dialog) :is(
   [data-view-action=tasks], [data-view-action=sharedNotebook], [data-view-action=finalReview],
   [data-view-action=editRecord], [data-view-action=import], [data-act=project], [data-act=continue], [data-act=open-source],
@@ -22,6 +22,7 @@ PREVIEW_STYLE = """
 .preview-label {color:var(--muted);font-size:.85rem}
 """
 PREVIEW_SCRIPT = """
+document.documentElement.dataset.preview="readonly";
 function limitPreviewPage(){
   if(location.hash && !["#main","#home","#study","#calendar","#knowledge"].includes(location.hash)) location.replace("#home");
 }

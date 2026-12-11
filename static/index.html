@@ -2,27 +2,37 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#f6f8fa"><title>今日 · 知行工作站</title>
+  <meta name="theme-color" content="#f7f6f3"><title>今日 · 知行工作站</title>
   <link rel="icon" href="/mark.svg"><link rel="stylesheet" href="/workstation.css"><link rel="stylesheet" href="/views.css"><link rel="stylesheet" href="/projects.css">
   <link rel="stylesheet" href="/zglass.css"><link rel="stylesheet" href="/timetable.css">
   <link rel="stylesheet" href="/reader-vendor/temml.css"><link rel="stylesheet" href="/notereader.css">
   <script src="/reader-vendor/markdown-it.min.js" defer></script><script src="/reader-vendor/temml.min.js" defer></script>
   <link rel="stylesheet" href="/diary.css"><script src="/diary.js" defer></script>
   <script src="/timetable.js" defer></script><script src="/notereader.js" defer></script><script src="/workstation.js" defer></script><script src="/views.js" defer></script><script src="/projects.js" defer></script>
+  <link rel="stylesheet" href="/warm.css"><link rel="stylesheet" href="/today.css">
+  <script src="/command.js" defer></script>
 </head>
 <body>
   <a class="skip" href="#main">跳到正文</a>
   <aside id="rail">
-    <a class="brand" href="#home"><img src="/mark.svg" alt=""><strong>知行工作站</strong></a>
+    <div class="brand-row">
+      <a class="brand" href="#home" aria-label="知行工作站"><svg aria-hidden="true" viewBox="0 0 30 30"><path d="M3 13v4m6-9v14m6-18v22m6-18v14m6-9v4" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/></svg><strong>知行工作站</strong></a>
+      <button id="collapse" class="tool" title="收起侧栏" aria-label="收起侧栏" aria-controls="nav" aria-expanded="true"></button>
+    </div>
     <nav id="nav" aria-label="主导航" data-glass-nav="vertical" data-glass-light></nav>
+    <div class="rail-tools">
+      <button id="refresh" title="刷新数据">刷新数据</button>
+      <button id="devices" data-act="phone" title="设备与同步" aria-label="设备与同步"></button>
+    </div>
   </aside>
   <div class="workspace">
     <header>
       <button class="mobile" id="menu" aria-label="切换导航" aria-controls="rail" aria-expanded="false" data-glass-light>☰</button>
       <span id="sectionIcon" aria-hidden="true"></span><strong id="crumb">今日</strong>
       <div class="top-tools">
-        <button id="refresh">刷新数据</button>
-        <button class="base-button" data-act="phone">设备与同步</button>
+        <button id="globalSearch" aria-label="全局搜索" aria-keyshortcuts="Control+k Meta+k" aria-haspopup="dialog"><span>搜索</span><kbd>Ctrl K</kbd></button>
+        <button id="theme" class="tool" aria-label="切换深色"></button>
+        <button id="quick" aria-label="快记"><span>快记</span></button>
       </div>
     </header>
     <main id="main" tabindex="-1"><p role="status">正在读取本机资料…</p></main>
@@ -41,6 +51,7 @@
     </footer>
   </div>
   <dialog id="dialog" aria-labelledby="dialogTitle">
+    <button type="button" class="tool" id="dialogBack" hidden aria-label="返回上一级"></button>
     <div id="dialogBody"></div>
     <button class="dialogClose" aria-label="关闭" data-act="close" autofocus data-glass-light>×</button>
   </dialog>

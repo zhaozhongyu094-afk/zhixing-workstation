@@ -1,63 +1,27 @@
-:root{color-scheme:light;--ink:#172c40;--muted:#485d70;--line:#d4dfe6;--canvas:#f6f8fa;--surface:#fff;--accent:#255474;--clay:#326886;--peach:#d9e8f2;--tint:#edf3f7;--rail:#e8eff4}
-body,.workspace,.v-home{background:var(--canvas)}
-.workspace>header{background:var(--canvas);border-color:var(--line)}
-.v-card,.v-evidence,.v-index,.v-mini,.pj-card{background:var(--surface);border-color:var(--line);box-shadow:none}
-.v-button,.v-home .journal-open{border-radius:10px}@media(hover:hover) and (pointer:fine){.v-home .journal-open:hover{background:#1d4561}}.v-button:focus-visible,.v-link:focus-visible{outline:2px solid #24628e;outline-offset:2px}
-
-/* Home and synchronization share the same compact, high-contrast controls. */
 .desk-lead{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(225px,1fr);gap:18px;margin:22px 0 2px}
-.desk-next,.desk-focus{min-width:0;border:1px solid #cbd9df;border-radius:18px;color:#183846;background:#fff;text-align:left;padding:19px 23px;overflow-wrap:anywhere}
-.desk-next{display:grid;grid-template-columns:1fr auto;align-content:center;gap:4px 16px;background:#eaf2f3}
-@media(hover:hover) and (pointer:fine){button.desk-next:hover{background:#e2edee}}
-.desk-kicker,.desk-focus-link span,.desk-empty,.device-publisher{font-size:.86rem;line-height:1.5;color:#465d68}
+.desk-next,.desk-focus{min-width:0;border:1px solid var(--zx-rule);border-radius:18px;color:var(--zx-text);background:var(--zx-sheet);text-align:left;padding:19px 23px;overflow-wrap:anywhere}
+.desk-next{display:grid;grid-template-columns:1fr auto;align-content:center;gap:4px 16px;background:var(--zx-hot)}
+@media(hover:hover) and (pointer:fine){button.desk-next:hover{background:var(--zx-hot)}}
+.desk-kicker,.desk-focus-link span,.desk-empty,.device-publisher{font-size:.86rem;line-height:1.5;color:var(--zx-sub)}
 .desk-kicker,.desk-clock,.desk-place,.desk-next>strong{grid-column:1/-1}
-.desk-next:has(station-lens)>.v-link{--accent:#cef0ef;justify-self:start;outline-color:currentColor}
+.desk-next:has(station-lens)>.v-link{--accent:var(--zx-hot);justify-self:start;outline-color:currentColor}
 .desk-kicker{letter-spacing:.03em;font-size:.87rem;font-weight:640}.desk-clock{font-size:clamp(1.8rem,3vw,2.65rem);line-height:1.15;letter-spacing:-.04em;font-weight:615;font-variant-numeric:tabular-nums}
-.desk-next>strong,.desk-focus-link strong{font-size:1.18rem;line-height:1.4}.desk-place{display:flex;align-items:center;gap:5px;color:#305467;font-size:.94rem}
+.desk-next>strong,.desk-focus-link strong{font-size:1.18rem;line-height:1.4}.desk-place{display:flex;align-items:center;gap:5px;color:var(--zx-text);font-size:.94rem}
 .desk-place svg{height:1.1em;width:1.1em}.desk-focus h2,.desk-changes h2{margin:0;font-size:1.1rem}
 .desk-focus-link,.record-title{color:inherit;text-align:left;overflow-wrap:anywhere;border:0;background:transparent}
 .desk-focus-link{display:grid;gap:6px;padding:12px 0 0;width:100%}.record-title{font:inherit;padding:0}
 .desk-empty{padding:9px 0;margin:0;font-size:.91rem}.desk-change{display:flex;align-items:center;justify-content:space-between;gap:15px;width:100%;min-height:48px;text-align:left;border:0;border-bottom:1px solid var(--line);color:var(--ink);background:transparent;padding:10px 0}
 .desk-change>span{min-width:0;overflow-wrap:anywhere;display:grid;gap:3px}.desk-change strong{font-size:.98rem}.desk-change small,.desk-change span span{font-size:.84rem;line-height:1.45;color:var(--muted)}
-.desk-change>b{font-size:20px;color:#516d77}.change-fields{padding-left:1.3em;overflow-wrap:anywhere;line-height:1.6}
+.desk-change>b{font-size:20px;color:var(--zx-sub)}.change-fields{padding-left:1.3em;overflow-wrap:anywhere;line-height:1.6}
 .device-settings,.record-edit{display:grid;gap:12px}.device-guide,.device-publisher,.device-settings h3,.record-edit h3{margin:0}
 .device-row{display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid var(--line);padding:10px 0}.device-row>div{min-width:0;overflow-wrap:anywhere}.device-row p{margin:3px 0}.device-code{font-variant-numeric:tabular-nums;letter-spacing:.14em}.device-code.strong{font-size:1.65rem;margin:3px 0}
-.device-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.record-edit label{display:grid;gap:4px;font-weight:600}.record-edit input{width:100%;padding:8px 11px;background:white;color:var(--ink);border:1px solid #a7b9c3;border-radius:8px;font:inherit}.edit-status{margin:0;color:#824222}
+.device-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.record-edit label{display:grid;gap:4px;font-weight:600}.record-edit input{width:100%;padding:8px 11px;background:var(--zx-sheet);color:var(--ink);border:1px solid var(--zx-line);border-radius:8px;font:inherit}.edit-status{margin:0;color:var(--zx-sub)}
 @media(max-width:700px){.desk-lead{grid-template-columns:minmax(0,1fr);gap:9px;margin:13px 0 0}.desk-next,.desk-focus{padding:13px 15px}.desk-clock{font-size:1.9rem}.desk-lead+.journal-columns{display:flex;flex-direction:column}.desk-lead+.journal-columns .journal-side{display:contents}.desk-changes{order:-1}}
-
-/* Keep reading surfaces opaque. The rail carries the texture sampled by the lens. */
-#rail{background:#e6f0f3;border-color:#cadce3;scrollbar-color:#8baeb9 transparent}
-#nav a.active{color:#0b4055}
-#nav .glass-face,#nav .glass-cursor{background:#f6fafc;box-shadow:inset 0 0 0 1px #c4dae1}
-#nav .glass-cursor{background:#c1e1e7}
-#nav .glass-cursor::before{display:none}
-#nav a:focus-visible{outline:2px solid #125d79;outline-offset:0}
-#nav a:active{background:#14576918}
-
-.workspace>header::after{order:1;background:var(--line)}
-.top-tools{
-  order:2;display:flex;align-items:center;gap:2px;margin-left:auto;max-width:100%;
-  padding:3px;border-radius:24px;border:1px solid #c6d9e1;background:#edf4f7;
-}
-.top-tools :is(#refresh,.base-button){
-  position:relative;background:transparent;border-color:transparent;
-  border-radius:20px;color:#153f55;
-}
-.top-tools .preview-label{padding-inline:8px;overflow-wrap:anywhere}
-.top-tools .base-button::before{
-  content:"";position:absolute;left:-2px;width:1px;height:1.1em;background:#9fbec7;pointer-events:none;
-}
-.top-tools :is(#refresh,.base-button):focus-visible{outline-offset:-2px}
-#menu,#appUpdate,.dialogClose{border-radius:22px;color:#17435a;background:#f6fbfc;border-color:#c6d9e1}
-#dialog{border-radius:22px;background:#fbfdff;border-color:#becfdc;box-shadow:0 20px 65px #1e38543d}
-#dialog::backdrop{background:#122e405e}
-#toast,#toast[popover]{border-radius:16px;background:#113a4a;border:1px solid #456d7c;color:white}
-#toast{max-width:min(560px,calc(100vw - 48px))}
 
 .glass-setting{display:flex;flex-wrap:wrap;align-items:center;gap:6px 9px;max-width:100%;font-size:13px;color:var(--muted)}
 #glassPreference{
-  display:block;min-height:34px;padding:4px 8px;border:1px solid #a8c3ce;
-  border-radius:12px;cursor:pointer;background:#fff;color:var(--ink);
+  display:block;min-height:34px;padding:4px 8px;border:1px solid var(--zx-line);
+  border-radius:12px;cursor:pointer;background:var(--zx-sheet);color:var(--ink);
 }
 #glassStatus{font-size:12px;overflow-wrap:anywhere}
 #glassStatus:empty{display:none}
@@ -65,82 +29,3 @@ body,.workspace,.v-home{background:var(--canvas)}
   #glassPreference,#nav a{min-height:44px}
   #dialogBody>h2{margin-right:52px}
 }
-@media(max-width:555px){
-  .workspace>header{flex-wrap:wrap;gap:5px 8px}
-  .workspace>header::after{display:none}
-  .top-tools .base-button,.top-tools #refresh{padding-inline:8px;font-size:12px}
-  .workspace>header #crumb{font-size:18px}
-  .workspace-tools{justify-content:flex-start;gap:8px}
-  .glass-setting{flex-basis:100%}
-}
-@media(max-width:370px){.top-tools #refresh .wi{display:none}}
-
-/* A single continuous pane joins the adjacent toolbar controls. The highlights
-   track the parent and never sit above the clickable text or the focus ring. */
-html:is([data-glass="full"],[data-glass="light"]) #rail{
-  background:
-    radial-gradient(ellipse 190% 33% at 120% 26%,transparent 58%,#ffffff99 58.4%,#def5f355 59%,transparent 71%),
-    radial-gradient(ellipse 148% 43% at -22% 54%,#8ecbd1 0%,#bce4e5aa 63%,transparent 64%),
-    linear-gradient(160deg,#edf7f8,#c9e2e9 58%,#e8f1f6);
-}
-html:is([data-glass="full"],[data-glass="light"]) #nav .glass-face{
-  background:var(--glass-gleam,none),linear-gradient(142deg,#ffffffbd,#efffff55 48%,#c3e3eb77);
-  box-shadow:inset 1px 1.5px 1px var(--glass-rim),inset -1px -1px 2px #39748a52,var(--glass-shadow);
-}
-html:is([data-glass="full"],[data-glass="light"]) #nav .glass-cursor{
-  background:linear-gradient(155deg,#f5ffffed,#a9dadddc 68%,#cbe9ed);
-  box-shadow:inset 1px 1.5px 1.5px #fff,inset -1px -1px 2px #47859180,0 2px 5px #21485427;
-}
-html[data-glass="full"] #nav .glass-cursor::before{display:block}
-html:is([data-glass="full"],[data-glass="light"]) :is(.top-tools,#menu,#appUpdate,.dialogClose){
-  background:var(--glass-gleam,none),linear-gradient(148deg,#ffffffa8,#b9e1e859),var(--glass-pane);
-  border-color:#b8d5dd;
-  box-shadow:inset 0 1px 1px #ffffffe0,inset 0 -1px 1px #376b7d24,0 2px 6px #163c5010;
-}
-html:is([data-glass="full"],[data-glass="light"]) #dialog{
-  border-color:var(--glass-rim);
-  background:linear-gradient(160deg,#ecfafde6,#fcfefffa 9rem,#f9fcfffa);
-  box-shadow:inset 0 0 0 1px #ffffffd4,0 22px 70px -10px #14364550;
-  backdrop-filter:blur(var(--glass-blur));
-}
-html[data-glass="full"] #toast{
-  background:linear-gradient(150deg,#16485af5,#113248eb);
-  box-shadow:inset 0 1px #d3ffff45,0 7px 22px #12334328;backdrop-filter:blur(var(--glass-blur));
-}
-html[data-glass="static"] #nav .glass-face{-webkit-backdrop-filter:none;backdrop-filter:none}
-html[data-glass="static"] #nav .glass-cursor{box-shadow:inset 0 0 0 1px #6da6b2}
-@media(hover:hover) and (pointer:fine){
-  #nav a:hover{background:#f2ffff6b}
-  .top-tools :is(#refresh,.base-button):hover:not(:disabled){background:#fff9;border-color:#b6d5de}
-  html :is(#menu,#appUpdate,.dialogClose):hover{color:#08374c;border-color:#729da9}
-}
-.top-tools :is(#refresh,.base-button):active:not(:disabled){background:#c8e3e8}
-@media(prefers-reduced-motion:no-preference){
-  html[data-glass-motion="on"] :is(#menu,#refresh,.base-button,.dialogClose,.v-button,.v-pills button,.pj-btn,.pj-more){
-    transition:scale 200ms var(--glass-spring),background-color 120ms var(--ease-out);
-  }
-  html[data-glass-motion="on"] :is(#menu,#refresh,.base-button,.dialogClose,.v-button,.v-pills button,.pj-btn,.pj-more):active:not(:disabled,:focus-visible){
-    scale:.965;transition-duration:70ms;
-  }
-  html[data-glass-motion="on"] #dialog[open]{animation:desk-sheet-in 185ms var(--ease-out)}
-  html[data-glass-motion="on"] #dialog[open]::backdrop{animation:desk-veil-in 140ms ease-out}
-}
-@keyframes desk-sheet-in{from{opacity:0;transform:translateY(7px) scale(.985)}}
-@keyframes desk-veil-in{from{opacity:0}}
-html[data-glass-motion="off"] :is(#menu,#refresh,.base-button,.dialogClose,.journal-open,.v-button,.v-pills button,.pj-btn,.pj-more){
-  transition:none;
-}
-html[data-glass-motion="off"] :is(#refresh,.base-button,.dialogClose,.journal-open):active:not(:disabled,:focus-visible){
-  scale:none;transition:none;
-}
-html[data-glass-motion="off"] #toast{transition:none;transform:none}
-
-@media(prefers-contrast:more),(forced-colors:active){
-  #rail,#dialog,#toast,#toast[popover],#nav .glass-face,.top-tools,#appUpdate,#menu,.dialogClose,#glassPreference{
-    background:Canvas;color:CanvasText;border-color:CanvasText;box-shadow:none;backdrop-filter:none;
-  }
-  #nav .glass-cursor{background:Canvas;box-shadow:none}
-  #nav a[aria-current="page"]{outline:2px solid Highlight;outline-offset:-3px}
-  #nav a:focus-visible,.top-tools :is(#refresh,.base-button):focus-visible{outline:2px dashed Highlight;outline-offset:-4px}
-}
-@media(forced-colors:active){.desk-next:has(station-lens)>.v-link{--accent:LinkText}}

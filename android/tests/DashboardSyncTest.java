@@ -130,6 +130,65 @@ public class DashboardSyncTest {
         assertEquals(packet.toString(),store.getString("snapshot",""));
         assertEquals(TAG,store.getString("dashboardRevision",""));
     }
+    @Test public void offlineWorkspaceSurvivesFailedRefreshButNewDenialWins()throws Exception{
+        packet.put("features",new JSONObject().put("workspace",true).put("images",true));
+        assertTrue(StationSync.dashboard(context,(q,n)->sealed(packet),key,()->true));
+        String previous=StationSync.savedPayload(context);
+        assertTrue(WorkspaceSync.enabled(context));
+        assertThrows(IOException.class,()->StationSync.dashboard(context,(q,n)->{
+            throw new IOException("offline");
+        },key,()->true));
+        assertTrue(WorkspaceSync.enabled(context));
+        assertEquals(previous,StationSync.savedPayload(context));
+        assertFalse(StationSync.dashboard(context,(q,n)->{
+            assertTrue(q.startsWith("op=data&known="));
+            return new DeviceAccess.Reply(204,null);
+        },key,()->true));
+        assertTrue(StationSync.feature(StationSync.cachedDashboard(context),"images"));
+        packet.put("features",new JSONObject().put("workspace",false));
+        assertTrue(StationSync.dashboard(context,(q,n)->sealed(packet),key,()->true));
+        assertFalse(WorkspaceSync.enabled(context));
+        assertFalse(StationSync.feature(StationSync.cachedDashboard(context),"images"));
+        assertFalse(StationSync.feature(null,"workspace"));
+    }
+    @Test public void damagedOrNonBooleanFeaturesCannotEnableWorkspace()throws Exception{
+        packet.put("features",new JSONObject().put("workspace","true"));
+        StationSync.dashboard(context,(q,n)->sealed(packet),key,()->true);
+        assertFalse(WorkspaceSync.enabled(context));
+        packet.put("features",new JSONObject().put("workspace",true));
+        store.edit().putString("snapshot",packet.toString()).commit();
+        assertFalse(WorkspaceSync.enabled(context));
+        assertEquals(packet.toString(),StationSync.savedPayload(context));
+    }
+    @Test public void pendingAndRevokedHideSavedDataWithoutErasingIt()throws Exception{
+        packet.put("features",new JSONObject().put("workspace",true));
+        StationSync.dashboard(context,(q,n)->sealed(packet),key,()->true);
+        String original=StationSync.savedPayload(context);
+        String path="wiki/独立测试.md";
+        JSONObject note=new JSONObject().put("path",path).put("title","测试").put("updated","2026-10-01")
+            .put("summary","临时").put("body","合成正文");
+        JSONObject zip=new JSONObject().put("format","zhixing-wiki-v1").put("count",1)
+            .put("documents",new JSONArray().put(note));
+        OfflineWiki wiki=OfflineWiki.open(context);
+        wiki.importFile(new ByteArrayInputStream(zip.toString().getBytes(StandardCharsets.UTF_8)));
+        SharedPreferences device=DeviceAccess.prefs(context);
+        for(String state:new String[]{"revoked","pending"}){
+            device.edit().putString("state",state).commit();
+            assertEquals("",StationSync.savedPayload(context));
+            assertNull(StationSync.snapshot(context));
+            assertFalse(WorkspaceSync.enabled(context));
+            assertEquals("[]",wiki.catalog());
+            assertEquals("[]",wiki.matches("合成"));
+            assertNull(wiki.body(path));
+            assertEquals(original,store.getString("snapshot",""));
+        }
+        device.edit().putString("id","a".repeat(64)).remove("state").commit();
+        assertTrue(DeviceAccess.restricted(context));
+        device.edit().putString("state","active").commit();
+        assertEquals(original,StationSync.savedPayload(context));
+        assertTrue(WorkspaceSync.enabled(context));
+        assertEquals("合成正文",wiki.body(path));
+    }
     @Test public void referenceIsComputedFromTheLocalCatalogPath()throws Exception{
         String path="wiki/合成依据.md";
         JSONObject row=new JSONObject().put("path",path).put("title","合成依据").put("updated","2026-12-02")

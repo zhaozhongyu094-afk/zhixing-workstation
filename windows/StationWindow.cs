@@ -7,6 +7,7 @@ using System.Text;
 using System.Runtime.InteropServices;
 using System.Security.Principal;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
@@ -57,6 +58,7 @@ internal sealed class StationWindow : Form {
     private RegisteredWaitHandle activateWait;
     private Panel errorPanel;
     private bool initializing;
+    private bool checkingClose, closeAccepted;
 
     internal StationWindow(Uri origin,string profile,EventWaitHandle focus,bool preview) {
         this.origin=origin; this.profile=profile; this.focus=focus; this.preview=preview;
@@ -75,7 +77,35 @@ internal sealed class StationWindow : Form {
             },null,Timeout.Infinite,false);
             InitializeBrowser();
         };
+        FormClosing+=CheckDraftsBeforeClosing;
         FormClosed+=delegate { if(activateWait!=null) activateWait.Unregister(null); };
+    }
+    // Disposing a WebView can bypass beforeunload. Ask the local page only
+    // whether anything is at risk, never for the contents of the drafts.
+    private async void CheckDraftsBeforeClosing(object sender, FormClosingEventArgs e) {
+        if(closeAccepted || e.CloseReason!=CloseReason.UserClosing || e.Cancel ||
+           !web.Visible || web.CoreWebView2==null) return;
+        e.Cancel=true;
+        if(checkingClose) return;
+        checkingClose=true;
+        string state=null;
+        try {
+            var check=web.ExecuteScriptAsync("Boolean(window.Work?.hasDrafts?.())");
+            if(await Task.WhenAny(check,Task.Delay(1800))==check) state=await check;
+        } catch(Exception) { state=null; }
+        if(IsDisposed || Disposing) return;
+        if(state!="false") {
+            string message=state=="true"?
+                "本窗口有未保存的草稿或正在保存的记录。关闭后可能丢失内容。仍要关闭吗？":
+                "暂时无法确认草稿是否已经保存。仍要关闭窗口吗？";
+            if(MessageBox.Show(this,message,Title,MessageBoxButtons.YesNo,MessageBoxIcon.Warning,
+                               MessageBoxDefaultButton.Button2)!=DialogResult.Yes) {
+                checkingClose=false;
+                return;
+            }
+        }
+        closeAccepted=true;
+        BeginInvoke((Action)Close);
     }
     private void FocusWindow() {
         if(WindowState==FormWindowState.Minimized) WindowState=FormWindowState.Normal;

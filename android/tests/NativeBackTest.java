@@ -31,6 +31,30 @@ public class NativeBackTest {
         assertNotSame(idle,bg.getCurrent());
         assertNotEquals(text,b.getCurrentTextColor());
     }
+    @Test public void successfulTouchUsesSystemConfirmationOnlyOnActiveWebView(){
+        MainActivity activity=Robolectric.buildActivity(MainActivity.class).get();
+        final boolean[] foreground={true};
+        final int[] pulses={0};
+        WebView web=new WebView(activity){
+            @Override public boolean hasWindowFocus(){return foreground[0];}
+            @Override public boolean performHapticFeedback(int code){
+                assertEquals(android.view.HapticFeedbackConstants.CONFIRM,code);
+                pulses[0]++;return true;
+            }
+        };
+        ReflectionHelpers.setField(activity,"web",web);
+        web.setHapticFeedbackEnabled(true);
+        ReflectionHelpers.callInstanceMethod(activity,"confirmAction");
+        assertEquals(0,pulses[0]);
+        ReflectionHelpers.setField(activity,"ready",true);
+        ReflectionHelpers.callInstanceMethod(activity,"confirmAction");
+        assertEquals(1,pulses[0]);
+        web.setHapticFeedbackEnabled(false);
+        ReflectionHelpers.callInstanceMethod(activity,"confirmAction");
+        web.setHapticFeedbackEnabled(true);foreground[0]=false;
+        ReflectionHelpers.callInstanceMethod(activity,"confirmAction");
+        assertEquals(1,pulses[0]);
+    }
     @Test public void imeThenLayerThenDraftConfirmationBeforeExit(){
         MainActivity activity=Robolectric.buildActivity(MainActivity.class).get();
         final String[] reply={"\"layer\""};

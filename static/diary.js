@@ -19,6 +19,19 @@
       event.preventDefault();event.returnValue=true;
     }
   });
+  // Keep the second step inside the page. An Android WebView need not provide
+  // a handler for JavaScript confirm dialogs.
+  function cancelPrompt(){
+    const cancel=document.querySelector(".diary-page [data-cancel-confirm]:enabled");
+    if(!cancel)return false;
+    cancel.click();return true;
+  }
+  document.addEventListener("keydown",e=>{
+    if(e.key==="Escape" && !e.isComposing && e.keyCode!==229 && !e.repeat &&
+       !document.querySelector("dialog[open]") && cancelPrompt()){
+      e.preventDefault();e.stopImmediatePropagation();
+    }
+  },true);
   function mount(parent,api){
     const root=el(parent,"section",null,"diary-page"),head=el(root,"header");
     el(head,"h2","今日日记");if(!api){el(root,"p","日记未能打开，请重新打开工作站后重试。");return;}
@@ -33,9 +46,31 @@
     let date=session.date,drafts=draftsFor(date),serial=0,editing=drafts.size>0,shownDate=null;
     const field=el(head,"input");field.type="date";field.value=date;field.max=today();field.setAttribute("aria-label","日记日期");
     const status=el(root,"p",api.preview?"隔离验收 · 请使用示例内容":(api.mobile?"可离线记录，收到电脑入库回执后显示已同步。":"保存到本机私人日记，已授权手机可加密同步。"),"diary-status");status.setAttribute("role","status");
+    const readyText=status.textContent;
     const body=el(root,"div");
+    function confirmRemoval(box,trigger,question,label,submitRemoval){
+      if(!box.isConnected||box.querySelector(".diary-confirm"))return;
+      cancelPrompt();
+      const row=el(box,"div",null,"diary-confirm");
+      row.setAttribute("role","group");row.setAttribute("aria-label",question);
+      el(row,"p",question);
+      const cancel=button(row,"取消",()=>{
+        row.remove();trigger.hidden=false;trigger.focus({preventScroll:true});
+      });
+      cancel.dataset.cancelConfirm="";
+      button(row,label,async()=>{
+        if(!row.isConnected)return;
+        cancel.disabled=true;
+        try{await submitRemoval();}finally{cancel.disabled=false;}
+      });
+      trigger.hidden=true;
+      cancel.focus({preventScroll:true});
+      row.scrollIntoView({block:"nearest"});
+      window.stationMotion?.scene(row,0,"status");
+    }
     function message(s){status.textContent=s;}
     async function submit(op,container,draftKey=op.itemId){
+      if(!root.isConnected||!container.isConnected||date!==op.date)return;
       const pendingKey=JSON.stringify([op.date,op.type,op.itemId]);
       if(session.pending.has(pendingKey))return;
       const submitted=draftsFor(op.date),savedDraft=submitted.get(draftKey);
@@ -73,7 +108,11 @@
       if(unchanged)submitted.delete(draftKey);
       if(session.date!==op.date)return;
       editing=drafts.size>0;
-      if(sameView){message(api.mobile?"已保存到本机":"已在 Windows 入库");await load(false,0,op.itemId);}
+      if(sameView){
+        message(api.mobile?"已保存到本机":"已在 Windows 入库");
+        window.stationMotion?.confirm?.(status);
+        await load(false,0,op.itemId);
+      }
       else if(unchanged)session.afterSave?.();
     }
     function conflictDetails(box,draft,observedAt){
@@ -104,21 +143,24 @@
       button(alert,"采用 Windows 版本",()=>resolve(false));
       if(row.syncState==="conflict")button(alert,"确认使用本机版本",()=>resolve(true));
     }
-    function composer(parent,row){
+    function composer(parent,row,orphanKey){
       const form=el(parent,"div",null,"diary-compose"),text=el(form,"textarea");
-      const draftKey=row?.id||"new",existing=drafts.get(draftKey);
-      const id=existing?.id||row?.id||createId(),baseRev=existing?.rev??row?.rev??0;
+      const draftKey=orphanKey||row?.id||"new",existing=drafts.get(draftKey);
+      // A removed entry can only be recovered by creating a new entry.
+      const id=orphanKey?(existing.recoveryId??=createId()):(existing?.id||row?.id||createId());
+      const baseRev=orphanKey?0:existing?.rev??row?.rev??0;
       form.dataset.pendingKey=JSON.stringify([date,"entry.set",id]);text.dataset.draftKey=draftKey;
       text.readOnly=session.pending.has(form.dataset.pendingKey);
-      text.value=existing?.text??row?.text??"";text.maxLength=12000;text.placeholder="我实际做过的事";text.setAttribute("aria-label",row?"编辑补记":"新增补记");
+      text.value=existing?.text??row?.text??"";text.maxLength=12000;text.placeholder="我实际做过的事";text.setAttribute("aria-label",orphanKey?"待找回的草稿":row?"编辑补记":"新增补记");
       text.oninput=()=>{
         session.retry.delete(form.dataset.pendingKey);
-        if(!row&&!text.value)drafts.delete(draftKey);
+        if(!row&&!orphanKey&&!text.value)drafts.delete(draftKey);
+        else if(orphanKey)drafts.set(draftKey,{...existing,text:text.value});
         else drafts.set(draftKey,{id,rev:baseRev,text:text.value});
         editing=!!row||drafts.size>0;
         message(editing?"本次会话草稿 · "+date:"尚未填写补记");
       };
-      const save=button(form,row?"保存修改":"保存补记",async()=>{
+      const save=button(form,orphanKey?"另存为新补记":row?"保存修改":"保存补记",async()=>{
         if(!text.value.trim()){message("请先填写补记。");return;}
         text.readOnly=true;
         try{await submit({...op("entry.set",id,baseRev),text:text.value},form,draftKey);}
@@ -130,6 +172,17 @@
       text.onkeydown=e=>{
         if((e.ctrlKey||e.metaKey)&&e.key==="Enter"&&!e.isComposing&&e.keyCode!==229){e.preventDefault();save.click();}
       };
+      if(orphanKey){
+        const drop=button(form,"放弃草稿",()=>{
+          if(text.readOnly)return;
+          confirmRemoval(form,drop,"放弃这份未保存的草稿？","确认放弃",()=>{
+            if(text.readOnly)return;
+            session.retry.delete(form.dataset.pendingKey);
+            session.retry.delete(JSON.stringify([date,"entry.set",orphanKey]));
+            drafts.delete(orphanKey);editing=drafts.size>0;return load();
+          });
+        });
+      }
       if(row)button(form,"取消编辑",()=>{
         if(text.readOnly)return;
         session.retry.delete(form.dataset.pendingKey);drafts.delete(draftKey);editing=drafts.size>0;return load();
@@ -148,9 +201,9 @@
       if(background && (editing || body.contains(document.activeElement)&&document.activeElement.tagName==="TEXTAREA"))return;
       if(value?.date && value.date!==day){message("收到其他日期的日记，请重新读取。");return;}
       if(value?.error||!Array.isArray(value?.cards)||!Array.isArray(value?.entries)){message(value?.error||"日记暂不可读");return;}
-      if(shownDate!==day && (editing||session.manual))message(editing?"本次会话草稿 · "+day:day+" 的日记");
+      if(shownDate!==day)message(editing?"本次会话草稿 · "+day:session.manual?day+" 的日记":readyText);
       const active=document.activeElement;
-      const cursor=body.contains(active)&&active.matches("textarea")?{key:active.dataset.draftKey,start:active.selectionStart,end:active.selectionEnd}:null;
+      const cursor=body.contains(active)&&active.matches("textarea")?{key:active.dataset.draftKey,start:active.selectionStart,end:active.selectionEnd,direction:active.selectionDirection}:null;
       let updated;
       shownDate=day;body.replaceChildren();const cards=el(body,"section");el(cards,"h3","日报建议");
       if(!value.cards.length)el(cards,"p",api.mobile?"这一天尚无已缓存的建议，仍可离线补记。":"这一天没有已冻结的建议。");
@@ -163,20 +216,33 @@
         feedback(box,row,"check.set");
       }
       const entries=el(body,"section");el(entries,"h3","我实际做过的");composer(entries,null);
+      const unresolved=new Set(drafts.keys());unresolved.delete("new");
       for(const row of value.entries){
         if(row.text===null&&!row.syncState)continue;
         const box=el(entries,"article");if(changed===row.id)updated=box;el(box,"p",row.text??"本机已请求删除","diary-text");feedback(box,row,"entry.set");
         if(!row.problem&&row.text!==null){
-          if(drafts.has(row.id)){composer(box,row);continue;}
-          button(box,"编辑补记",()=>{editing=true;box.replaceChildren();composer(box,row);window.stationMotion?.scene(box,0,"status");});
-          button(box,"删除补记",()=>{if(window.confirm("删除这条补记？"))return submit({...op("entry.set",row.id,row.rev),text:null},box);});
+          if(drafts.has(row.id)){unresolved.delete(row.id);composer(box,row);continue;}
+          button(box,"编辑补记",()=>{
+            editing=true;box.replaceChildren();composer(box,row);
+            box.querySelector("textarea").focus();window.stationMotion?.scene(box,0,"status");
+          });
+          const remove=button(box,"删除补记",()=>{
+            confirmRemoval(box,remove,"删除这条补记？","确认删除",()=>
+              submit({...op("entry.set",row.id,row.rev),text:null},box));
+          });
         }
+      }
+      for(const key of unresolved){
+        const box=el(entries,"article",null,"diary-recovery");
+        el(box,"strong","原补记已移除或暂不可编辑");
+        el(box,"p","草稿仍在本次会话中。可以复制或另存，不会覆盖原记录。");
+        composer(box,null,key);
       }
       if(direction)window.stationMotion?.scene(body,direction,"date");
       else if(changed)window.stationMotion?.scene(updated||entries,0,"status");
       if(cursor){
         const text=[...body.querySelectorAll("textarea")].find(t=>t.dataset.draftKey===cursor.key);
-        if(text){text.focus({preventScroll:true});text.setSelectionRange(cursor.start,cursor.end);}
+        if(text){text.focus({preventScroll:true});text.setSelectionRange(cursor.start,cursor.end,cursor.direction);}
       }
     }
     function selectDate(day){
@@ -216,10 +282,10 @@
     window.stationDiaryUpdated=()=>{
       if(!root.isConnected)return;
       field.max=today();goToday.hidden=date===field.max;
-      if(editing || session.pending.size || body.contains(document.activeElement)&&document.activeElement.tagName==="TEXTAREA")return;
+      if(editing || session.pending.size || body.querySelector(".diary-confirm") || body.contains(document.activeElement)&&document.activeElement.tagName==="TEXTAREA")return;
       updateDay();session.refresh();
     };
     load().catch(()=>message("日记暂不可读"));
   }
-  window.stationDiary={mount,hasDrafts};
+  window.stationDiary={mount,hasDrafts,cancelPrompt};
 })();

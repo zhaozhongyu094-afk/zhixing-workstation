@@ -84,7 +84,10 @@ def main():
         licenses=assets/"licenses";licenses.mkdir(exist_ok=True)
         for notice in (ROOT/"static/reader-vendor").glob("*LICENSE*.txt"):
             shutil.copy2(notice,licenses/notice.name)
-        for name in ("chrome.css", "navigation.js", "study.js", "home.js", "chrome.js"):
+        # Resolve only known modules, at the insertion points in dashboard.html.
+        for name in ("chrome.css", "navigation.js", "sheet.js", "workspace.js", "records.js",
+                     "notebook.js", "focus.js", "reader.js", "search.js", "calendar.js",
+                     "study.js", "home.js", "chrome.js"):
             tag = f"<!-- phone:{name} -->" if name.endswith(".css") else f"/* phone:{name} */"
             if html.count(tag)!=1:raise ValueError(f"Missing Android UI asset {name}")
             material=(HERE/"ui"/name).read_text(encoding="utf8")

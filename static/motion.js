@@ -100,7 +100,19 @@ window.stationMotion=(()=>{
     const done=()=>{slides.delete(a);if(moving.get(node)===a)moving.delete(node);};
     a.finished.then(done,done);
   }
-  function scene(target,direction=0,role="panel",vertical=false){
+  // Capture only compositor values, before a render detaches the old node.
+  // A new route owns its content immediately; no snapshot or stale DOM survives.
+  function frame(host,role){
+    if(!enabled()||!host)return;
+    for(const [node,a] of moving){
+      if(a.id!=="zx-"+role||!node.isConnected||!host.contains(node)||a.playState==="idle"||a.playState==="finished")continue;
+      const style=getComputedStyle(node);
+      if(!style.translate||style.translate==="none")continue;
+      return {translate:style.translate,opacity:Number(style.opacity),
+        remaining:Math.max(80,a.effect.getTiming().duration-(a.currentTime||0))};
+    }
+  }
+  function scene(target,direction=0,role="panel",vertical=false,previous){
     if(!enabled()||!target)return;
     const nodes=target.nodeType?[target]:Array.from(target);
     const page=role==="page",large=page||role==="reader";
@@ -113,11 +125,14 @@ window.stationMotion=(()=>{
     const duration=page?260:role==="status"?180:role==="filter"?200:220;
     for(const node of nodes){
       if(!node || node.hidden || !node.isConnected)continue;
+      const current=previous||frame(node,role);
+      const start=current?{translate:current.translate,opacity:current.opacity}:
+        {translate:x+"px "+y+"px",opacity:large ? .32 : .48};
       stopWithin(node);
-      play(node,[{translate:x+"px "+y+"px",opacity:large ? .32 : .48},{translate:"0px 0px",opacity:1}],duration,role);
+      play(node,[start,{translate:"0px 0px",opacity:1}],current?Math.min(duration,current.remaining):duration,role);
     }
   }
-  function parts(host,direction,role="panel",skip=".modes,[data-return-search]"){
+  function parts(host,direction,role="panel",previous,skip=".modes,[data-return-search]"){
     if(!enabled() || !host)return;
     const visible=[];
     for(const child of host.children){
@@ -126,7 +141,7 @@ window.stationMotion=(()=>{
       if(rect.bottom>0 && rect.top<innerHeight && rect.height)visible.push(child);
       if(visible.length===16)break;
     }
-    scene(visible,direction,role);
+    scene(visible,direction,role,false,previous);
   }
   function progress(node,from,to){
     if(!node || from===to)return;
@@ -135,8 +150,22 @@ window.stationMotion=(()=>{
   function dial(node,starting){
     play(node,[{transform:"scale("+(starting ? .93 : 1.04)+")",opacity:.62},{transform:"none",opacity:1}],220,"dial");
   }
+  // Use only on an acknowledged user action. Text remains the primary signal.
+  function confirm(status){
+    if(status?.isConnected){
+      const mark=document.createElement("i");
+      mark.className="saved-check";mark.setAttribute("aria-hidden","true");
+      status.prepend(mark);
+      play(mark,[{opacity:.45,transform:"scale(.9)"},{opacity:1,transform:"none"}],160,"saved");
+    }
+    if(enabled()&&root.classList.contains("touch-input")){
+      try{window.StationTheme?.confirmAction?.();}catch{/* Feedback cannot change a write result. */}
+    }
+  }
   function stopWithin(host){
-    for(const [node,a] of moving)if(host.contains(node)||!node.isConnected)a.cancel();
+    for(const [node,a] of moving){
+      if(host.contains(node)||!node.isConnected){a.cancel();moving.delete(node);}
+    }
   }
   // Older WebViews have no ::details-content. Keep the native summary
   // action and animate the revealed content only on explicit activation.
@@ -145,9 +174,9 @@ window.stationMotion=(()=>{
       const item=e.target.closest?.("details:not(.chrome-more)>summary")?.parentElement;
       if(!item||item.open||!enabled())return;
       requestAnimationFrame(()=>{
-        if(item.isConnected&&item.open)parts(item,0,"status","summary");
+        if(item.isConnected&&item.open)parts(item,0,"status",null,"summary");
       });
     });
   }
-  return {switchGroup,cancel,enabled,scene,parts,progress,dial,stopWithin};
+  return {switchGroup,cancel,enabled,frame,scene,parts,progress,dial,confirm,stopWithin};
 })();

@@ -121,8 +121,17 @@ public class MainActivity extends Activity {
             bars.setSystemBarsAppearance(dark?0:light,light);
         }
     }
-    // One visual preference only. The page remains offline and cannot request native operations.
+    private void confirmAction(){
+        if(!ready || isFinishing() || isDestroyed() || web==null || !web.hasWindowFocus()
+            || !web.isHapticFeedbackEnabled() || web.getVisibility()!=android.view.View.VISIBLE)return;
+        // No override flags: the platform and the user's settings decide whether to play it.
+        web.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM);
+    }
+    // Presentation only: appearance and a fixed, parameter-free confirmation.
     private final class Theme {
+        @android.webkit.JavascriptInterface public void confirmAction(){
+            runOnUiThread(MainActivity.this::confirmAction);
+        }
         @android.webkit.JavascriptInterface public void setDark(boolean dark){
             runOnUiThread(()->{
                 if(isDestroyed() || web==null)return;

@@ -97,9 +97,15 @@ window.stationChrome = (() => {
     if (restoreFocus) menu.querySelector("summary").focus({preventScroll:true});
     return true;
   }
+  // Cancel only our short prediction. A reported native IME remains authoritative.
+  function releaseEditorPrediction(){
+    if(!pendingEdit || document.activeElement?.matches(editor))return;
+    clearTimeout(armTimer);pendingEdit=false;editing();
+  }
   function page(key, reading) {
     if (key === pageKey) return;
     pageKey = key;
+    releaseEditorPrediction();
     hideAfter = reading ? 28 : 76;
     anchor = null;
     closeMenu(false);
@@ -109,6 +115,7 @@ window.stationChrome = (() => {
     closeMenu(false);
     root.classList.toggle("sheet-open",open);
     if (open) root.classList.remove("chrome-away");
+    else releaseEditorPrediction();
     resetTravel();
   }
   function onScroll() {
@@ -254,7 +261,7 @@ window.stationChrome = (() => {
     if (e.key==="Tab") reveal();
     if (e.key==="Escape" && !e.isComposing && e.keyCode!==229 && closeMenu())e.preventDefault();
   },true);
-  menu.addEventListener("toggle",()=>{if (menu.open) reveal();});
+  menu.addEventListener("toggle",()=>{rememberReaderMenu(menu.open);if (menu.open) reveal();});
   menu.addEventListener("click",e=>{if(e.target.closest("a"))setTimeout(()=>closeMenu(false),0);});
   notice.addEventListener("click",()=>{menu.open=true;reveal();menu.querySelector("summary").focus({preventScroll:true});});
   const tone=document.getElementById("tone");

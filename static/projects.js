@@ -273,5 +273,7 @@
       btn.disabled=false;
     }
   });
-  window.Projects={page,open,manage,continue:continueMain,start:id=>launch(id,null)};
+  const hasDrafts=()=>savingBindings.size>0 || [...bindingDrafts.values()].some(d=>
+    d.link.trim()||d.tag.trim()||d.main||d.candidate);
+  window.Projects={page,open,manage,hasDrafts,continue:continueMain,start:id=>launch(id,null)};
 })();

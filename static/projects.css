@@ -7,8 +7,9 @@
 .pj-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(350px,100%),1fr));gap:18px;align-items:stretch}
 .pj-card{display:flex;flex-direction:column;min-width:0;padding:22px;border:1px solid var(--pj-line);border-radius:16px;background:var(--surface);box-shadow:0 2px 5px rgba(69,43,28,.025)}
 .pj-heading,.pj-detail-heading{display:flex;align-items:center;gap:12px}
+.pj-heading>div,.pj-detail-heading>div{min-width:0;overflow-wrap:anywhere}
 .pj-heading h2{margin:2px 0 0;font-size:21px;line-height:1.3}
-.pj-name{font:inherit;letter-spacing:-.035em;text-align:left;color:inherit;border:0;padding:0;background:transparent;cursor:pointer}
+.pj-name{font:inherit;max-width:100%;overflow-wrap:anywhere;letter-spacing:-.035em;text-align:left;color:inherit;border:0;padding:0;background:transparent;cursor:pointer}
 @media(hover:hover) and (pointer:fine){.pj-name:hover{text-decoration:underline;text-underline-offset:3px}}
 .pj-field{color:var(--pj-muted);font-size:12px;line-height:1.4}
 .pj-icon{display:inline-block;width:17px;height:17px;flex:none;vertical-align:middle}

@@ -94,7 +94,7 @@
 .v-evidence {display:flex;flex-direction:column;align-items:flex-start;gap:6px;text-align:left;padding:17px}
 .v-evidence strong {font-size:16px}.v-evidence>span:nth-last-child(2),.v-subject p,.v-club p {color:var(--muted);font-size:13px;line-height:1.7}
 .v-evidence small,.v-subject small,.v-index small {color:var(--zx-sub);font-size:11px}
-.v-subject,.v-club,.v-index,.v-inbox {padding:18px}
+.v-subject,.v-club,.v-index,.v-inbox {min-width:0;overflow-wrap:anywhere;padding:18px}
 .v-subject h3,.v-club h2 {margin:4px 0 8px}
 .v-subject b,.v-club b {font-size:13px;font-weight:600}
 .v-subject p,.v-club p {margin:6px 0}
@@ -155,7 +155,7 @@
 .journal-reminders{padding:0;margin:9px 0 0;list-style:none}
 .journal-reminders li{position:relative;padding-left:14px}
 .journal-reminders li::before{content:"";width:5px;height:5px;border-radius:50%;background:var(--clay);position:absolute;left:1px;top:15px}
-.journal-reminders button{display:flex;align-items:baseline;flex-wrap:wrap;gap:0 9px;padding:4px 0;font-size:14px;line-height:1.6}
+.journal-reminders button{display:flex;min-width:0;max-width:100%;overflow-wrap:anywhere;align-items:baseline;flex-wrap:wrap;gap:0 9px;padding:4px 0;font-size:14px;line-height:1.6}
 .journal-reminders time,.journal-lab time{font-variant-numeric:tabular-nums;font-weight:600}
 .journal-lab{display:grid;justify-items:start;gap:3px;margin:10px 0 0;padding:0 0 0 14px;font-size:15px;line-height:1.55}
 .journal-lab strong{font-size:16px}.journal-lab time{font-size:14px}
@@ -199,3 +199,7 @@
 .personal-task time{color:var(--muted);font-size:.78rem}.personal-task time.late{color:var(--accent)}
 .personal-task input:checked+span{color:var(--muted);text-decoration:line-through}.task-list:not(:empty){margin-top:10px}
 @media(pointer:coarse){.personal-task{min-height:44px}}
+#shared-list .note-recovery{padding:12px 14px;border-radius:12px;background:var(--zx-hot);margin-block:12px}
+.note-recovery p{margin:0 0 8px;font-size:.9rem}
+#shared-list .note-recovery input{display:block;width:100%;min-width:0;box-sizing:border-box;padding:8px 10px;margin-bottom:8px}
+.note-recovery .v-button+.v-button{margin-left:8px}

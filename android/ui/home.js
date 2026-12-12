@@ -49,8 +49,10 @@ function homeLead(day,clock){
      const lead=recordButton("events",e,card,"feature hero-record");
      node("station-lens",null,lead).setAttribute("aria-hidden","true");
      const title=model.current?"正在上课":current?"下一节":d<day?"当天课程":"第一节";
-     node("span",model.next?title+"  ·  "+e.start+" – "+e.end:"上课时间待核",lead,"meta");
+     const meta=node("span",model.next?title+"  ·  ":"上课时间待核",lead,"meta");
+     if(model.next)node("span",e.start+" – "+e.end,meta,"hero-time");
      node("strong",e.title,lead);
+     if(e.title?.length>36)lead.classList.add("long-title");
      node("span",e.place||"地点待核",lead,"hero-room");
      if(e.status?.includes("待"))node("span",e.status,lead,"muted");
      if(model.conflicts.has(e))muted("时间冲突 · 请核对下方安排",lead);
@@ -91,7 +93,6 @@ function homeLead(day,clock){
  const rows=[...local,...personal].sort((a,b)=>Number(b.focusDay===day)-Number(a.focusDay===day)||(a.due||"9999").localeCompare(b.due||"9999"));
  const head=node("div",null,picks,"section-line"),h=node("h2","待办事项",head);
  node("small",rows.length+" 项",h,"muted");
- noteUndo(picks);
  const capture=btn("＋",()=>{choose("记录","notes",{fresh:true});main.querySelector("textarea").focus();},head);
  capture.setAttribute("aria-label","写随手记");
  if(!rows.length)muted("暂无待办，点右侧加号记一条。",picks);

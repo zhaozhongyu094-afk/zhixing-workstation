@@ -24,8 +24,8 @@ function choose(name,mode,{fresh=false}={}){
  const same=name===tab && (!mode || oldMode===mode);
  if(same && !fresh){window.scrollTo(0,0);return;}
  document.getElementById("position-info").textContent="";
- rememberPage();
- stationMotion.stopWithin(main);
+ const interrupted=stationMotion.frame(main,name!==oldTab?"page":"reader");
+ stationMotion.stopWithin(main);rememberPage();
  if(name==="记录" && mode){
    if(mode==="focus" && !fresh && !localTools.until)focusSubjectKey="";
    toolMode=mode;
@@ -37,8 +37,8 @@ function choose(name,mode,{fresh=false}={}){
  const modes=name==="记录"?["notes","diary","focus"]:["学习建议","期末复习","Wiki","项目列表"];
  const direction=name!==oldTab?tabs.indexOf(name)-tabs.indexOf(oldTab):modes.indexOf(mode)-modes.indexOf(oldMode)||1;
  if(heading.textContent!==oldTitle)stationMotion.scene(heading,direction,"title");
- if(name!==oldTab)stationMotion.scene(main,direction,"page");
- else if(!same || fresh)stationMotion.parts(main,direction,"reader");
+ if(name!==oldTab)stationMotion.scene(main,direction,"page",false,interrupted);
+ else if(!same || fresh)stationMotion.parts(main,direction,"reader",interrupted);
 }
 tabs.forEach((name,i)=>{
  const b=btn("",()=>{
@@ -54,7 +54,7 @@ const wikiPositions=new Map();
 let recentReading=null;
 function rememberArticle(position){
  const path=position.path;
- if(!path || restricted() || !localDocs().some(d=>d.path===path))return;
+ if(!path || position.raw || restricted() || !localDocs().some(d=>d.path===path))return;
  recentReading={path,position};
 }
 function readingShortcut(parent){
@@ -71,10 +71,28 @@ function readingShortcut(parent){
  open.dataset.studyId="resume/"+doc.path;
  node("small","继续阅读",open,"muted");node("strong",doc.title,open);
 }
-function wikiLocation(){return JSON.stringify([wikiFolder,wikiQuery,wikiHistory[wikiHistory.length-1]||""]);}
+function wikiLocation(){return JSON.stringify([wikiFolder,wikiQuery,wikiHistory.at(-1)||"",wikiRaw]);}
+// A sticky menu can scroll the document to reveal its focused button.
+// Capture the reading anchor before the menu receives that focus.
+let readerMenuMark=null;
+function rememberReaderMenu(open){
+ readerMenuMark=open && tab==="学习" && projectMode==="Wiki" && wikiHistory.length?wikiMark():null;
+}
+function toggleReader(){
+ if(restricted()||tab!=="学习"||projectMode!=="Wiki"||!wikiHistory.length)return;
+ const mark=readerMenuMark;
+ readerMenuMark=null;
+ window.stationChrome.closeMenu();
+ if(mark?.path===wikiHistory.at(-1))restoreWikiMark(mark);
+ const ratio=scrollY/Math.max(1,document.documentElement.scrollHeight-innerHeight);
+ wikiNavigate(()=>{wikiRaw=!wikiRaw;},null,wikiRaw,ratio);
+}
 function wikiMark(){
  const article=main.querySelector(".noteReader");
- if(!article)return stationPosition.capture(main,68);
+ if(!article){
+   if(main.querySelector(".wiki-raw"))return {raw:true,path:wikiHistory.at(-1),y:scrollY};
+   return stationPosition.capture(main,68);
+ }
  const mark={y:window.scrollY,path:article.dataset.sourcePath};
  if(!mark.y)return mark;
  // Anchor to a section and direct paragraph, so edits or a font-size change above do not shift the reader.
@@ -98,6 +116,9 @@ function restoreWikiMark(mark){
 }
 function restorePosition(mark){
  const article=main.querySelector(".noteReader");
+ if(mark?.raw&&main.querySelector(".wiki-raw")&&mark.path===wikiHistory.at(-1)){
+   window.scrollTo(0,mark.y);return;
+ }
  if(mark?.path && article?.dataset.sourcePath!==mark.path){window.scrollTo(0,0);return;}
  if(article && mark?.block!=null){
    const blocks=[...article.children].filter(el=>!el.matches("details.note-outline"));
@@ -117,7 +138,8 @@ function restorePosition(mark){
  });
 }
 let positionTimer;
-function wikiNavigate(change,fragment,back=false){
+function wikiNavigate(change,fragment,back=false,ratio=null){
+ const interrupted=stationMotion.frame(main,"reader");
  const mark=wikiMark();
  rememberArticle(mark);
  const key=wikiLocation();
@@ -125,10 +147,23 @@ function wikiNavigate(change,fragment,back=false){
  if(wikiPositions.size>64)wikiPositions.delete(wikiPositions.keys().next().value);
  change();render();
  const article=main.querySelector(".noteReader");
- if(!stationNotes.jump(article,fragment))restoreWikiMark(wikiPositions.get(wikiLocation()));
- stationMotion.scene(article||main.querySelector(".wiki-list"),back?-1:1,"reader");
+ const stored=wikiPositions.get(wikiLocation());
+ if(!stationNotes.jump(article,fragment)){
+   const fallback=ratio==null?null:{y:ratio*Math.max(0,document.documentElement.scrollHeight-innerHeight)};
+   restoreWikiMark(stored||fallback);
+ }
+ stationMotion.scene(article||main.querySelector(".wiki-raw,.wiki-list"),back?-1:1,"reader",false,interrupted);
+}
+function readerBackLabel(){
+ if(wikiHistory.length>1)return "上一篇";
+ if(studyReturn?.course)return "返回课程";
+ if(studyReturn?.id?.startsWith("resume/"))return "返回原页";
+ if(studyReturn?.id?.startsWith("review/"))return "返回期末复习";
+ if(studyReturn)return "返回学习建议";
+ return searchOrigin||wikiQuery?"搜索结果":"返回目录";
 }
 window.stationWikiBack=()=>{
+ if(window.stationDiary?.cancelPrompt?.())return true;
  if(tab==="记录" && toolMode==="focus" && phoneReview(focusSubjectKey)){
    openPhoneReview(focusSubjectKey,true);return true;
  }

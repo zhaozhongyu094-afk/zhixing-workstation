@@ -82,7 +82,13 @@
     ['activities','电科协','users',r=>detail(r.date,r.group,r.next)],
     ['docs','知识库','file',r=>r.path]
   ];
-  function search(){
+  // Store just the query and selection for a visit outside the dialog.
+  // Recreate results from the current catalog when the user returns.
+  const reopen=saved=>()=>{
+    if(saved.review){stationReview.restore(saved.review);w.render();}
+    search(saved);
+  };
+  function search(saved){
     if(el('commandField')){el('commandField').focus();return;}
     w.modal('全局搜索','<input type="search" id="commandField" maxlength="500" autocomplete="off" aria-label="搜索本机资料" aria-controls="commandList" aria-autocomplete="list" role="combobox" aria-expanded="true" placeholder="搜索课程、资料或事项">'+
       '<p id="commandInfo" role="status"></p><div id="commandList" role="listbox" aria-label="匹配结果"></div>',{push:true});
@@ -164,8 +170,11 @@
       if(items[index] && (!chosen||same>=0||lookup?.complete))chosen=ident(items[index]);
       list.scrollTop=top;
     }
-    function load(retry=false){
+    function interruptOpen(){
       if(locked){w.modalRequest();locked=false;}
+    }
+    function load(retry=false){
+      interruptOpen();
       clearTimeout(timer);const request=++serial;
       const query=field.value.trim();term=lower(query);
       if(!retry){chosen='';index=0;list.scrollTop=0;more.clear();lookup=null;}
@@ -184,7 +193,8 @@
       },145);
     }
     async function run(){
-      const r=items[index];if(!r||locked||composing)return;
+      const r=items[index];if(!r||composing||locked===ident(r))return;
+      if(locked){interruptOpen();serial++;}
       const s=w.state();
       if(r.type==='expand'){more.add(r.id);const pos=index;paint();select(pos,true);field.focus();return;}
       if(r.type==='clear'){field.value='';load();field.focus();return;}
@@ -195,9 +205,13 @@
         return;
       }
       if(r.type==='retry'){load(true);field.focus();return;}
-      const runSerial=serial;locked=true;chosen=ident(r);
+      const runSerial=serial;locked=chosen=ident(r);
       try{
-        if(r.type==='review'){Views.openReview(r.id);return;}
+        if(r.type==='review'){
+          const review=el("main").dataset.page==="study"?stationReview.position():null;
+          Views.openReview(r.id,reopen({query:field.value,key:chosen,index,more:[...more],top:list.scrollTop,review}));
+          return;
+        }
         if(r.type==='shortcut'){
           if(r.id==='quick')await quick();else if(r.id==='manage')Views.manageTasks();else w.go(r.id);
         }else if(r.type==='note'){
@@ -214,7 +228,7 @@
           else if(r.type==='projects')w.project(live.id);
           else Views.openRecord(r.type,live,s);
         }
-      }catch(err){if(field.isConnected)info.textContent=err.message;}
+      }catch(err){if(field.isConnected&&serial===runSerial)info.textContent=err.message;}
       finally{if(serial===runSerial)locked=false;}
     }
     function refreshResults(){
@@ -229,7 +243,9 @@
     });
     field.addEventListener('catalogchange',refreshResults);
     field.addEventListener('catalogerror',()=>{initialError=true;paint();});
-    field.addEventListener('compositionstart',()=>{composing=true;clearTimeout(timer);serial++;});
+    field.addEventListener('compositionstart',()=>{
+      composing=true;interruptOpen();clearTimeout(timer);serial++;
+    });
     field.addEventListener('compositionend',()=>{composing=false;load();});
     field.addEventListener('input',e=>{if(!composing&&!e.isComposing)load();});
     field.addEventListener('keydown',e=>{
@@ -245,9 +261,13 @@
       const row=e.target.closest('[data-cmd]');if(!row)return;
       select(Number(row.dataset.cmd),false);field.focus({preventScroll:true});run();
     });
-    field.focus();load();
+    field.focus();
+    if(saved){
+      field.value=saved.query;chosen=saved.key;index=saved.index;more=new Set(saved.more);
+      load(true);list.scrollTop=saved.top;
+    }else load();
   }
-  dialogSearch.onclick=el('globalSearch').onclick=search;
+  dialogSearch.onclick=el('globalSearch').onclick=()=>search();
   document.addEventListener('keydown',e=>{
     if(e.isComposing||e.keyCode===229||e.altKey||e.shiftKey||!(e.ctrlKey||e.metaKey)||e.key.toLowerCase()!=='k')return;
     e.preventDefault();search();

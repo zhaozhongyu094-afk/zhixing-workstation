@@ -604,6 +604,7 @@
   function stopCourseMotion(){
     if(courseMotion)courseMotion.cancel();
     courseMotion=null;exitingCourse=false;
+    el("dialogBody").inert=false;
   }
   function movingCourse(dlg,opening,from,onEnd){
     stopCourseMotion();
@@ -612,6 +613,7 @@
     const animation=dlg.animate([{transform:from||(opening?away:'none')},{transform:opening?'none':away}],
       {duration:opening?260:200,easing:'cubic-bezier(.32,.72,0,1)',fill:'both'});
     courseMotion=animation;exitingCourse=!opening;
+    el("dialogBody").inert=!opening;
     animation.finished.then(()=>{
       if(courseMotion!==animation)return;
       stopCourseMotion();if(onEnd)onEnd();
@@ -722,7 +724,7 @@
       }
       dlg.toggleAttribute('data-animate',!keyboard);
     }else{
-      if(push || body.querySelector('#commandField')){
+      if(push || body.querySelector('#commandField,.desk-changes,.change-detail')){
         trail.push({nodes:readerPoint?null:Array.from(body.childNodes),top:dlg.scrollTop,focus:readerPoint?null:body.contains(document.activeElement)?document.activeElement:dialogFocus,
           point:readerPoint,
           list:el('commandList')?.scrollTop||0});
@@ -776,12 +778,13 @@
     focusItem(anchor|| (previous.focus?.isConnected?previous.focus:el('dialog').querySelector('.dialogClose')));
     if(el('commandField'))el('commandField').dispatchEvent(new Event('resume'));
     el('shared-note')?.dispatchEvent(new Event('resume'));
-    revealDialogBody(-1);
+    body.querySelector('.course-note')?.dispatchEvent(new Event('resume'));
+    if(!el('commandField'))revealDialogBody(-1);
   }
   function dismissDialog(){
     if(trail.length){back();return;}
     const dlg=el('dialog');
-    if(!dlg.open || keyboard || !stationGlass.motion() || !dlg.animate){close();return;}
+    if(!dlg.open || el("commandField") || keyboard || !stationGlass.motion() || !dlg.animate){close();return;}
     if(exitingCourse)return;
     modalSerial++;
     if(dlg.querySelector(".course-detail")){
@@ -789,7 +792,7 @@
       return;
     }
     const style=getComputedStyle(dlg),first={transform:style.transform,opacity:style.opacity};
-    stopCourseMotion();exitingCourse=true;
+    stopCourseMotion();exitingCourse=true;el("dialogBody").inert=true;
     const exit=courseMotion=dlg.animate([first,{transform:"translateY(12px) scale(.98)",opacity:0}],
       {duration:160,easing:"cubic-bezier(.23,1,.32,1)",fill:"both"});
     exit.finished.then(()=>{if(courseMotion===exit)close();},()=>{});
@@ -851,8 +854,9 @@
         const old=facets.get(key);
         if(old===id)return;
         const order=["",...ids];
+        const interrupted=stationMotion.frame(main,"filter");
         stationMotion.switchGroup(group,()=>select(id));
-        stationMotion.scene(rows.filter(r=>!r.hidden),order.indexOf(id)-order.indexOf(old),"filter");
+        stationMotion.scene(rows.filter(r=>!r.hidden),order.indexOf(id)-order.indexOf(old),"filter",false,interrupted);
       };
       group.append(b);
     }
@@ -893,6 +897,12 @@
     const scroll=same?main.querySelector('.tt-scroll')?.scrollLeft:0;
     main.dataset.page=key;
     main.innerHTML=key==='projects' ? window.Projects.page(state) : window.Views[key](state);
+    if(searchVisit?.to===key){
+      const link=document.createElement("button");
+      link.type="button";link.className="v-link";link.id="backToSearch";
+      link.textContent="‹ 返回搜索结果";link.onclick=resumeResults;
+      main.firstElementChild.prepend(link);
+    }
     mountFilters(key,main);
     window.Views.mountReviews(state,main);
     if(key==='knowledge' && !same)window.Views.resumeSearch();
@@ -912,8 +922,31 @@
     }
     if(key==='diary')window.stationDiary.mount(el('main'),state.diaryAvailable?{preview:state.diaryPreview,show:date=>api('/api/diary/show',{date}),apply:op=>api('/api/diary/apply',op)}:null);
   }
-  function go(key) {
+  let searchVisit=null;
+  function restoreVisit(visit){
+    visit.resume();
+    if(!el("commandField")||!visit.parents.length)return;
+    // Editors remain attached to their original session. Reading entries only
+    // contain positions, and are fetched again after checking the catalog.
+    trail.push(...visit.parents.filter(entry=>!entry.point||catalogHas(entry.point.path)));
+    if(trail.length){
+      origin=visit.origin;originOffset=visit.offset;originNeighbors=visit.neighbors;
+      el("dialogBack").hidden=false;
+    }
+  }
+  function resumeResults(){
+    if(!searchVisit||searchVisit.to!==page())return;
+    if(searchVisit.from===page()){
+      const visit=searchVisit;searchVisit=null;
+      el("backToSearch")?.remove();restoreVisit(visit);
+    }else location.hash=searchVisit.from;
+  }
+  function go(key,returnSearch) {
     if (!Object.hasOwn(pages,key)) return;
+    searchVisit=typeof returnSearch==="function"?{
+      from:page(),to:key,resume:returnSearch,parents:trail.splice(0),
+      origin,offset:originOffset,neighbors:originNeighbors
+    }:null;
     close();
     document.body.classList.remove('nav-open');
     el('menu').setAttribute('aria-expanded','false');
@@ -921,7 +954,9 @@
   }
   async function reconcileCatalog(){
     if(lastReading&&!catalogHas(lastReading.path))lastReading=null;
-    for(let i=trail.length-1;i>=0;i--)if(trail[i].point&&!catalogHas(trail[i].point.path))trail.splice(i,1);
+    for(const stack of [trail,searchVisit?.parents||[]]){
+      for(let i=stack.length-1;i>=0;i--)if(stack[i].point&&!catalogHas(stack[i].point.path))stack.splice(i,1);
+    }
     render();
     if(reading()&&!catalogHas(reading().dataset.notePath)){
       el('dialogBody').replaceChildren();
@@ -992,6 +1027,7 @@
   if('scrollRestoration' in history)history.scrollRestoration='manual';
   function navigate() {
     const main=el('main'),key=page(),previous=main.dataset.page;
+    const interrupted=stationMotion.frame(main,"page");
     stationMotion.stopWithin(main);
     if(previous)positions.set(previous,{mark:stationPosition.capture(main,64),x:main.querySelector('.tt-scroll')?.scrollLeft||0,
       open:[...main.querySelectorAll('details[open]>summary')].map(x=>x.textContent)});
@@ -1004,10 +1040,14 @@
     }
     if(!main.contains(document.activeElement))main.focus({preventScroll:true});
     restoreList(main,pos?.mark);
+    if(searchVisit && key!==searchVisit.to){
+      const visit=searchVisit;searchVisit=null;
+      if(previous===visit.to && key===visit.from){restoreVisit(visit);return;}
+    }
     if(previous && previous!==key){
       const order=Object.keys(pages),direction=order.indexOf(key)-order.indexOf(previous);
       stationMotion.scene(el("crumb"),direction,"title",true);
-      stationMotion.scene(main.firstElementChild,direction,"page",true);
+      stationMotion.scene(main.firstElementChild,direction,"page",true,interrupted);
     }
   }
   function dailyStamp(s,status=s.desktopDaily?.reviewStatus){
@@ -1032,7 +1072,15 @@
       '<small>本机来源暂不可用'+(title?' · '+esc(title):'')+'</small>';
     return '<div class="daily-source">'+(w?.updatedOn?'<small>依据更新于 '+esc(w.updatedOn)+'</small>':'')+link+'</div>';
   }
-  window.Work={loadFailed:()=>loadFailed,esc,icon,dailyStamp,dailySource,modal,modalRequest,close,back,doc,source,go,render,api,reload,toast,inbox,state:()=>state,readingPath:()=>lastReading?.path,project:id=>window.Projects.open(id)};
+  // The desktop host receives a Boolean only. Draft text stays in this window.
+  function hasDrafts(){
+    return Boolean(window.Views?.hasDrafts?.()||window.Projects?.hasDrafts?.()||window.stationDiary?.hasDrafts?.());
+  }
+  window.addEventListener("beforeunload",event=>{
+    if(!hasDrafts())return;
+    event.preventDefault();event.returnValue=true;
+  });
+  window.Work={hasDrafts,loadFailed:()=>loadFailed,esc,icon,dailyStamp,dailySource,modal,modalRequest,close,back,doc,source,go,render,api,reload,toast,inbox,state:()=>state,readingPath:()=>lastReading?.path,project:id=>window.Projects.open(id)};
   let deviceRequest=0;
   function deviceShell(body){
     return '<div class="device-settings"><p class="device-guide">在手机「设备」中申请授权，再在此核对两端的验证码。</p>'+body+
@@ -1120,7 +1168,11 @@
       if(el('dialog').open){
         e.preventDefault();
         if(!e.repeat)back();
-      }else{close();closeMenu(true);}
+      }else if(document.body.classList.contains("nav-open")){
+        e.preventDefault();closeMenu(true);
+      }else if(searchVisit && !e.repeat && !e.target.closest("input,textarea,select,[contenteditable]")){
+        e.preventDefault();resumeResults();
+      }else close();
     });
     document.addEventListener('pointerdown',e=>{if(!e.target.closest('#rail,#menu'))closeMenu(false);});
     document.querySelector('.skip').onclick=e=>{
@@ -1128,6 +1180,7 @@
     };
     el('nav').addEventListener('click',e=>{
       const a=e.target.closest('a');if(!a)return;
+      if(a.hash!=='#'+page()&&!e.metaKey&&!e.ctrlKey)searchVisit=null;
       closeMenu(false);
       if(a.hash==='#'+page()&&!e.metaKey&&!e.ctrlKey){e.preventDefault();window.scrollTo(0,0);}
     });

@@ -63,3 +63,11 @@ details:not(.chrome-more)[open]>summary::before{transform:rotate(45deg)}
     transition:background-color 150ms ease,border-color 150ms ease
   }
 }
+.saved-check{
+  display:inline-grid;place-items:center;width:1.16em;height:1.16em;
+  margin-inline-end:.4em;border-radius:50%;border:1.5px solid currentColor;vertical-align:-.16em
+}
+.saved-check::before{
+  content:"";display:block;width:.52em;height:.28em;border:solid currentColor;
+  border-width:0 0 1.7px 1.7px;transform:translateY(-.05em) rotate(-45deg)
+}

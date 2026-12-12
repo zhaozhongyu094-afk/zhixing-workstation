@@ -89,8 +89,9 @@ window.stationReview=(()=>{
             if(filter===id)return;
             stationMotion.switchGroup(controls,()=>{
               const direction=tabs.findIndex(t=>t[0]===id)-tabs.findIndex(t=>t[0]===filter);
+              const interrupted=stationMotion.frame(host,"filter");
               filter=id;paint("filter");
-              stationMotion.scene(host.querySelector(".review-layout,.review-empty"),direction,"filter");
+              stationMotion.scene(host.querySelector(".review-layout,.review-empty"),direction,"filter",false,interrupted);
               return host.querySelector(".review-filters");
             });
           });
@@ -187,5 +188,11 @@ window.stationReview=(()=>{
     if(document.querySelector(".review-detail")?.dataset.finalsSubject===row.id)
       stationMotion.scene(document.querySelector(".review-actions [aria-pressed]"),0,"status");
   }
-  return {mount,shortcut,key,select,reset,hint,fraction,feedback};
+  // Search may temporarily select a different subject. Restore IDs, never
+  // copied progress, and let mount validate them against the latest term.
+  function position(){return {selected,filter,term};}
+  function restore(mark){
+    if(mark && mark.term===term){selected=mark.selected;filter=mark.filter;}
+  }
+  return {mount,shortcut,key,select,reset,hint,fraction,feedback,position,restore};
 })();

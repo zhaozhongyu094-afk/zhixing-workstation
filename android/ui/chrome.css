@@ -299,9 +299,12 @@ html[data-glass=full] nav::after{
 .sheet-panel :is(textarea,input):focus-visible{outline:2px solid var(--fg);outline-offset:1px}
 .noteReader a,.noteReader .inline-link{text-decoration:underline;text-underline-offset:.18em}
 
-.next-deadline>span{min-width:0;overflow-wrap:anywhere}
+.todo-row.next-deadline>span{min-width:0;overflow-wrap:anywhere}
 @media(max-width:350px){
- .next-deadline{display:grid;grid-template-columns:minmax(0,1fr);gap:2px}
+ .todo-row.next-deadline{display:grid;grid-template-columns:minmax(0,1fr);gap:2px}
  .todo-row.next-deadline::before{display:none}
  .todo-row.next-deadline small{margin-left:0;white-space:normal;overflow-wrap:anywhere}
 }
+
+.next-class{display:grid;gap:3px;text-align:left;width:100%;margin-top:10px;padding:13px 16px;border:1px solid var(--edge);border-radius:16px;background:var(--paper)}
+.next-class small{font-variant-numeric:tabular-nums}

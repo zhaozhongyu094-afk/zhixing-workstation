@@ -78,6 +78,12 @@ test("desktop today, note drafts, request identity, timetable, undo and layout",
     await page.goto(origin);
     const hero=page.locator(".today-hero"),memo=page.locator("#courseMemo"),escape=()=>page.keyboard.press("Escape");
     assert.equal(await hero.getAttribute("data-view-id"),"event-a");
+    const picker=page.getByLabel("选择日程日期");
+    await picker.fill("2026-12-14");
+    assert.equal(await picker.inputValue(),"2026-12-14");
+    assert.equal(await page.locator('.today-week [aria-pressed=true]').getAttribute("data-view-id"),"2026-12-14");
+    await page.getByRole("button",{name:"回今天",exact:true}).click();
+    assert.equal(await picker.inputValue(),today);
     const day=page.locator(".today-week button").nth(5);
     await day.click();assert.match(await hero.textContent(),/合成复习/);
     await day.press("ArrowLeft");assert.equal(await hero.getAttribute("data-view-id"),"event-a");

@@ -461,7 +461,6 @@
   "use strict";
   const labels={title:"名称",date:"日期",start:"开始",end:"结束",place:"地点",due:"截止日期",until:"可选日期",time:"时间",timing:"时间说明",next:"下一步",status:"状态",done:"完成状态",archived:"归档",kind:"类型",group:"分组",category:"类别",note:"说明",weeks:"周次",slot:"节次",teacher:"教师"};
   const domains={events:"课表",activities:"电科协",tasks:"个人待办",unscheduled:"待定安排"};
-  const academic=["理论课","课程","网课","数电实验","电路实验","实验","实验课","课程实验","实践","实践课","其他教学环节","考试","智慧树网课考试"];
   function source(s, row){
     const original=s&&s.sources&&s.sources[row.source];
     return row.sourceLabel || (original && original.label) || "";
@@ -469,13 +468,7 @@
   function lookup(s,domain,id){
     return s && Array.isArray(s[domain]) && s[domain].find(row=>row.id===id) || null;
   }
-  const validClock=/^(?:[01]\d|2[0-3]):[0-5]\d$/;
-  function upcoming(s,day,clock){
-    return ((s && s.events)||[]).filter(e=>academic.indexOf(e.kind)>=0 &&
-      ["已取消","取消","已撤销","已停课","停课"].indexOf(e.status)<0 && !e.cancelled &&
-      e.date && validClock.test(e.start) && validClock.test(e.end) && e.start<e.end && (e.date>day || (e.date===day && e.end>clock))
-    ).sort((a,b)=>(a.date+a.start).localeCompare(b.date+b.start));
-  }
+  const upcoming=(s,day,clock)=>window.stationAgenda.upcoming(s,day,clock);
   function next(s,day,clock){return upcoming(s,day,clock)[0];}
   function display(value,key){
     if(value==null || value==="")return "待定";
@@ -1163,7 +1156,7 @@
       const stamp=new Date(Date.now()+8*3600000).toISOString(),day=stamp.slice(0,10),clock=stamp.slice(11,16);
       if(state.today!==day){reload().catch(err=>toast(err.message));return;}
       if(page()==='home'){
-        const next=stationItems.next(state,day,clock),key=next?(next.date+next.start+Number(next.date===day&&next.start<=clock)):'';
+        const key=stationAgenda.timeKey(state,day,clock);
         if(el('main').querySelector('.desk-lead')?.dataset.next!==key)render();
       }
     },60000);

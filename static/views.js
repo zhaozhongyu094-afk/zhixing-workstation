@@ -12,7 +12,7 @@
   const monday = day => offset(day, -((new Date(epoch(day)).getUTCDay() + 6) % 7));
   const short = day => day.slice(5).replace("-", "/");
   const full = day => `${Number(day.slice(5,7))} 月 ${Number(day.slice(8))} 日`;
-  const lessonWeek = (s, day) => Math.floor(daysBetween(s.semester, day) / 7) + 1;
+  const lessonWeek = (s, day) => s.semester ? Math.floor(daysBetween(monday(s.semester), day) / 7) + 1 : 0;
   const isLab = e => String(e.kind).includes("实验");
   const period = e => e.slot ? `第 ${e.slot}–${e.slot+1} 节` : e.start ? `${e.start}–${e.end}` : "全天";
   const clockRange = e => e.start && e.end ? `${e.start}–${e.end}` : "";
@@ -667,17 +667,12 @@
     const stamp=new Date(Date.now()+8*3600000).toISOString();
     return stamp.startsWith(s.today)?stamp.slice(11,16):(s.checked?.startsWith(s.today)?s.checked.slice(11,16):"00:00");
   }
-  const cancelled=e=>e.cancelled||["已取消","取消","已撤销","已停课","停课"].includes(e.status);
+  const cancelled=stationAgenda.cancelled;
   function dayModel(s,day){
-    const clock=clockAt(s),actual=s.today===day,live=stationItems.next(s,s.today,clock);
-    const nowKey=live?live.date+live.start+Number(live.date===s.today&&live.start<=clock):"";
-    const all=s.events.filter(e=>e.date===day).sort((a,b)=>(a.start||"~").localeCompare(b.start||"~"));
-    const scheduled=all.filter(e=>!cancelled(e));
-    const eligible=stationItems.upcoming({events:scheduled},day,actual?clock:"00:00");
-    const next=eligible[0]||(actual&&scheduled.length?live:null);
-    const current=actual&&next?.date===day&&next.start<=clock;
-    const pending=(s.tasks||[]).filter(t=>!t.done).sort((a,b)=>(a.due||'9999').localeCompare(b.due||'9999'));
-    return {day,actual,all,next,current,pending,nowKey,scheduled,clock};
+    const clock=clockAt(s);
+    const model=stationAgenda.forDay(s,day,s.today,clock);
+    model.pending=(s.tasks||[]).filter(t=>!t.done).sort((a,b)=>(a.due||"9999").localeCompare(b.due||"9999"));
+    return model;
   }
   // Rasterise one immutable curve family once. No animation loop or network dependency.
   let waveSource;
@@ -709,52 +704,59 @@
       const image=new Image();image.alt="";image.draggable=false;image.src=soundWave();this.append(image);
     }
   });
-  function memberDeadline(s,day,clock){
-    if(day<s.today)return null;
-    return (s.activities||[]).filter(a=>a.id&&a.category==="成员提交截止"&&a.date&&a.date>=day&&
-      !a.archived&&!a.until&&!cancelled(a)&&a.wikiReview?.status!=="pending"&&!/(待核|待确认|待定|待复核|已归档|已结束|已过期|草案)/.test(a.status||"")&&
-      (a.date!==day||!a.time||a.time>=clock)).sort((a,b)=>(a.date+(a.time||"23:59")).localeCompare(b.date+(b.time||"23:59")))[0];
-  }
   function heroContent(s,m){
-    const {day,actual,next,current,pending,scheduled}=m;
+    const {day,actual,next,current,pending,courses,untimed,conflicts}=m;
     if(next){
       const label=current?"正在上课":!actual?(day<s.today?"当天课程":"第一节"):"下一节";
-      const date=next.date!==day?short(next.date)+" 周"+weekday(next.date)+" · ":"";
-      return {attrs:action("event",recordKey(next,s.events)),label:label+"　·　"+date+clockRange(next),title:next.title,meta:next.place||"地点待核",symbol:"pin"};
+      return {attrs:action("event",recordKey(next,s.events)),label:label+"　·　"+clockRange(next),
+        title:next.title,meta:(next.place||"地点待核")+(conflicts.has(next)?" · 时间冲突":""),symbol:"pin"};
     }
-    if(scheduled.length){
-      const first=scheduled.find(e=>!clockRange(e))||scheduled.at(-1);
-      return {attrs:action("event",recordKey(first,s.events)),label:actual&&first.end&&first.end<=m.clock?"今日课程已结束":"当天安排",title:first.title,meta:clockRange(first)||"时间待核",symbol:"time"};
+    if(untimed){
+      return {attrs:action("event",recordKey(untimed,s.events)),label:"上课时间待核",
+        title:untimed.title,meta:untimed.place||"地点待核",symbol:"pin"};
     }
-    const task=pending.find(t=>actual||t.due===day);
-    const deadline=memberDeadline(s,day,actual?m.clock:"00:00");
-    const label=actual?"今天暂无排课":"当天暂无排课";
-    if(!readOnlyPreview()&&deadline&&(actual||deadline.date===day)&&(!task?.due||deadline.date<=task.due))
-      return {attrs:action("record",deadline.id)+' data-domain="activities"',label:label+"　·　成员提交截止",title:deadline.title,
-        meta:[deadline.date,deadline.time,"截止"].filter(Boolean).join(" "),symbol:"time"};
-    if(task)return {attrs:action("record",task.id)+' data-domain="tasks"',label:label+"　·　待办事项",title:task.title,meta:task.due?task.due+" 截止":"未设截止日期",symbol:"time"};
+    const label=courses.length?"今日课程已结束":actual?"今天暂无排课":"当天暂无排课";
+    const deadline=stationAgenda.deadline(readOnlyPreview()?{tasks:s.tasks}:s,day,actual?m.clock:"00:00");
+    if(deadline && (actual || deadline.day===day)){
+      const member=deadline.domain==="activities";
+      return {attrs:action("record",deadline.item.id)+' data-domain="'+deadline.domain+'"',
+        label:label+(member?"　·　成员提交截止":"　·　待办事项"),title:deadline.item.title,
+        meta:[deadline.day,deadline.time,"截止"].filter(Boolean).join(" "),symbol:"time"};
+    }
+    const task=actual&&pending.find(t=>!t.due);
+    if(task)return {attrs:action("record",task.id)+' data-domain="tasks"',label:label+"　·　待办事项",title:task.title,meta:"未设截止日期",symbol:"time"};
     return {attrs:'data-act="go" data-page="study"',label,title:"继续学习",meta:"打开学习中心",symbol:"book"};
   }
   const heroText=h=>`<span>${esc(h.label)}</span><strong>${esc(h.title)}</strong><span>${icon(h.symbol)}${esc(h.meta)}</span>`;
   function todayHeader(s,day){
     const week=lessonWeek(s,day);
-    return `<h1>${Number(day.slice(5,7))}月${Number(day.slice(8))}日</h1>
-      <button ${action("homeWeek",day)} title="查看本周课表">星期${weekday(day)}${week>=1&&week<=22?" · 第 "+week+" 周":""}</button>
+    return `<h1><label class="pick-day">${Number(day.slice(5,7))}月${Number(day.slice(8))}日<input type="date" value="${day}" aria-label="选择日程日期"></label></h1>
+      <button ${action("homeWeek",day)} title="查看本周课表">星期${weekday(day)}${week>=1&&week<=26?" · 第 "+week+" 周":""}</button>
       ${day!==s.today?`<button class="today-return" ${action("homeDay",s.today)}>回今天</button>`:""}`;
   }
   function agenda(s,m){
     const {all,day,next,actual}=m;
     const rows=all.map(e=>{
-      const clash=!cancelled(e)&&e.start&&e.end&&all.some(other=>other!==e&&!cancelled(other)&&other.start&&other.end&&other.start<e.end&&other.end>e.start);
-      const notice=cancelled(e)?"已取消":clash?"时间冲突":!clockRange(e)?"时间待核":"";
+      const notice=cancelled(e)?"已取消":m.conflicts.has(e)?"时间冲突":!stationAgenda.timed(e)?"时间待核":"";
       const place=(e.place||"地点待核").replace(/楼(?=[A-Za-z0-9])/g,"楼 ");
       return `<button class="today-row${e===next?" active":""}" ${action("event",recordKey(e,s.events))} title="${esc(clockRange(e)||period(e))}">
         <time>${esc(e.start||"待核")}</time><i></i><span><b>${esc(e.title)}</b><small>${esc(place)}${notice?" · "+notice:""}</small>
         ${!notice?scheduleNotices(e):""}</span>${icon("chevron")}</button>`;
     }).join("");
+    const later=m.later;
+    const nextDay=later?`<button class="today-book" ${action("event",recordKey(later,s.events))}>
+      <span><small>下次上课 · ${short(later.date)} 周${weekday(later.date)} · ${esc(clockRange(later))}</small>
+      <b>${esc(later.title)}</b><small>${esc(later.place||"地点待核")}</small></span>${icon("chevron")}</button>`:"";
     return `<div class="today-heading"><h2>${actual?"今日":short(day)}安排</h2><button ${action("homeWeek",day)}>周课表 ${icon("chevron")}</button></div>
-      ${rows||`<div class="today-idle">暂无已登记的课程或实验。<button ${action("bellTimes","")}>查看节次作息</button></div>`}`;
+      ${rows||`<div class="today-idle">暂无已登记的课程或实验。<button ${action("bellTimes","")}>查看节次作息</button></div>`}${nextDay}`;
   }
+  document.addEventListener("change",event=>{
+    const picker=event.target;
+    if(!picker.matches(".today-date .pick-day input"))return;
+    if(!picker.value){picker.value=ui.day||window.Work.state().today;return;}
+    selectDay(window.Work.state(),picker.value,false);
+    document.querySelector(".today-week [aria-pressed=true]")?.focus({preventScroll:true});
+  });
   function selectDay(s,day,animate){
     const root=document.querySelector(".today-page");
     if(!root || !Number.isFinite(epoch(day)))return;
@@ -818,7 +820,7 @@
   }
   function todayTasks(s,pending){
     const tasks=s.tasks||[],complete=tasks.length-pending.length;
-    const deadline=!readOnlyPreview()&&memberDeadline(s,s.today,clockAt(s));
+    const deadline=!readOnlyPreview()&&stationAgenda.memberDeadline(s,s.today,clockAt(s));
     const top=pending.concat(tasks.filter(t=>t.done)).slice(0,deadline?2:3);
     const member=deadline?`<button class="today-row" ${action("record",deadline.id)} data-domain="activities"><span><b>${esc(deadline.title)}</b><small>成员提交截止 · ${esc([deadline.date,deadline.time].filter(Boolean).join(" "))}</small></span>${icon("chevron")}</button>`:"";
     if(readOnlyPreview())return `<div class="today-heading"><h2>待办事项 <small>只读</small></h2></div>
@@ -841,7 +843,7 @@
         ${days.map(d=>`<button ${action("homeDay",d)} aria-label="${full(d)}星期${weekday(d)}" aria-pressed="${d===day}" ${d===s.today?'aria-current="date"':""}>
         <span><span>周</span>${weekday(d)}</span><strong>${Number(d.slice(8))}</strong></button>`).join("")}
       </div>
-      <div class="desk-lead" data-next="${esc(m.nowKey)}">
+      <div class="desk-lead" data-next="${esc(stationAgenda.timeKey(s,s.today,m.clock))}">
         <button class="today-hero" ${h.attrs}><today-wave aria-hidden="true"></today-wave>
           <span class="today-hero-text">${heroText(h)}</span><span class="today-open">${icon("open")}</span></button>
         <section class="today-tasks">${todayTasks(s,m.pending)}</section>

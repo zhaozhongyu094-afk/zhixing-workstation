@@ -5,6 +5,7 @@ import test from "node:test";
 
 const shared=readFileSync(new URL("./static/workstation.js",import.meta.url),"utf8").split("/* Desktop workstation */")[0];
 const view={window:{},matchMedia:()=>({matches:false})};
+runInNewContext(readFileSync(new URL("./static/agenda.js",import.meta.url),"utf8"),view);
 runInNewContext(shared,view);
 const {changeInbox}=view.window.stationItems;
 const change=(seq)=>({seq,id:"experiment",domain:"events",action:"updated",fields:[{key:"place",before:"A302",after:"B205"}]});
@@ -60,4 +61,35 @@ test("next class matches widget boundaries across midnight and skips incomplete 
   assert.equal(next(data,"2026-12-01","00:00").id,"current");
   assert.equal(next(data,"2026-12-01","10:35").id,"current");
   assert.equal(next(data,"2026-12-01","11:00"),undefined);
+});
+
+test("a later week cannot replace today's deadline or an untimed course",()=>{
+  const {forDay,deadline,timeKey}=view.window.stationAgenda;
+  const day="2026-12-13",tomorrow="2026-12-14";
+  const lab={id:"A",title:"实验",kind:"实验",date:tomorrow,start:"09:00",end:"10:00"};
+  const due={id:"d",category:"成员提交截止",date:day,time:"17:00",status:"已确认"};
+  const snapshot={events:[lab,{...lab,id:"old",date:day,cancelled:true}],
+    activities:[{...due,id:"draft",status:"待核",time:"09:00"},{...due,id:"internal",category:"内部计划",time:"10:00"},due],
+    tasks:[{id:"t",due:tomorrow}]};
+  const empty=forDay(snapshot,day,day,"14:00");
+  assert.equal(empty.next,undefined);
+  assert.equal(empty.later,lab);
+  assert.equal(deadline(snapshot,day,"17:00").item,due);
+  assert.equal(deadline(snapshot,day,"17:01").domain,"tasks");
+  assert.notEqual(timeKey(snapshot,day,"17:00"),timeKey(snapshot,day,"17:01"));
+  assert.equal(deadline(snapshot,day,"17:01",[{id:"local",due:day}]).domain,"notes");
+  snapshot.events.push({...lab,id:"unknown",date:day,start:""});
+  assert.equal(forDay(snapshot,day,day,"14:00").untimed.id,"unknown");
+  assert.equal(forDay(snapshot,tomorrow,day,"14:00").next,lab);
+});
+
+test("overlapping courses use occurrence identity and half-open time ranges",()=>{
+  const day="2026-12-11";
+  const lab={kind:"电路实验",title:"同名实验",date:day,start:"09:00",end:"10:00"};
+  const rows=[{...lab,id:"a"},{...lab,id:"b",start:"09:30"},{...lab,id:"c",start:"10:00",end:"10:45"},
+    {...lab,id:"cancelled",status:"停课"},{...lab,id:"archived",archived:true}];
+  const model=view.window.stationAgenda.forDay({events:rows},day,day,"09:30");
+  assert.equal(model.current,true);
+  assert.deepEqual([...model.conflicts].map(row=>row.id).sort(),["a","b"]);
+  assert.equal(view.window.stationAgenda.forDay({events:rows},day,day,"10:00").next.id,"c");
 });

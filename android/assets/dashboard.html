@@ -59,6 +59,7 @@
 <div class="chrome-edge chrome-bottom" aria-hidden="true"></div>
 <nav aria-label="工作站页面" data-glass-light></nav>
 <dialog id="itemSheet" aria-labelledby="sheetTitle"><div class="sheet-panel"></div></dialog>
+<!-- shared:agenda.js -->
 <!-- shared:timetable.js -->
 <!-- shared:reader-vendor/markdown-it.min.js -->
 <!-- shared:reader-vendor/temml.min.js -->
@@ -429,10 +430,12 @@ function localTodo(t,box){
  const go=btn(t.title,()=>locateNote(t),row);go.className="priority-choice";
  node("small",t.focusDay===china().slice(0,10)?"今日重点":t.due,row,"muted");
 }
-function eventRow(e,parent=main){
+function eventRow(e,parent=main,conflict=false){
  const row=recordButton("events",e,parent,"entry record-row");
  const t=node("span",e.start||"待核",row,"clock");node("small",e.end||e.kind,t);
  const body=node("span",null,row);node("strong",e.title,body);node("span",e.place||"地点待核",body,"muted");
+ if(conflict)node("span","时间冲突",body,"note");
+ if(!stationAgenda.timed(e))node("span","上课时间待核",body,"note");
  if(e.status && e.status.includes("待"))node("span",e.status,body,"note");
  (e.warnings||[]).forEach(w=>node("span",w,body,"note"));
  for(const x of e.transfers||[])node("span",x.first===e.title?"下课后 "+x.minutes+" 分钟到「"+x.second+"」":"距「"+x.first+"」下课 "+x.minutes+" 分钟",body,"note");
@@ -1049,7 +1052,6 @@ function searchPanel(parent,modal,saved){
 setInterval(()=>{if(tab==="记录"&&!document.hidden)timerDisplay();},1000);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden&&tab==="记录")window.refreshStationFocus();});
 
-const courseKinds=new Set(["理论课","课程","网课","数电实验","电路实验","实验","实验课","课程实验","实践","实践课","其他教学环节","考试","智慧树网课考试"]);
 let syncInfo={};
 function restricted(){return ["pending","revoked"].includes(syncInfo.access);}
 function syncSummary(){
@@ -1118,23 +1120,16 @@ function studySection(day,parent,home){
  if(home && rows.length>1)glassButton("查看全部 "+rows.length+" 条学习建议",()=>{projectMode="学习建议";choose("学习");},parent);
  node("p",syncSummary(),parent,"study-sync muted");
 }
-function nearestDeadline(day,clock){
- const due=[];
- for(const item of visibleNotes())if(!item.done&&item.due>=day)due.push({item,day:item.due,open:()=>locateNote(item)});
- if(!restricted()){
-   for(const item of data?.tasks||[])if(!item.done&&item.due>=day)due.push({item,day:item.due,open:()=>showRecord(itemRecord("tasks",item))});
-   for(const item of data?.activities||[]){
-     const member=item.category==="成员提交截止" || !item.category&&item.status==="截止已明确";
-     if(!member || item.archived || item.until || !item.date || item.date<day || (item.date===day&&item.time&&item.time<clock))continue;
-     if(!["截止已明确","已确认","进行中","已确定","已核实"].includes(item.status))continue;
-     due.push({item,day:item.date,time:item.time,open:()=>showRecord(itemRecord("activities",item))});
-   }
- }
- return due.sort((a,b)=>a.day.localeCompare(b.day)||(a.time||"23:59").localeCompare(b.time||"23:59"))[0];
+function openDeadline({item,domain}){
+ if(domain==="notes")locateNote(item);
+ else if(!restricted())showRecord(itemRecord(domain,item));
 }
 let homeDate="";
 function homeLead(day,clock){
- const heading=node("div",null,main,"date-title"),dateText=node("strong","",heading),weekday=node("span","",heading,"muted");
+ const heading=node("div",null,main,"date-title"),picker=node("label",null,heading,"pick-day");
+ const dateText=node("strong","",picker),input=node("input",null,picker),weekday=node("span","",heading,"muted");
+ input.type="date";input.setAttribute("aria-label","选择日程日期");
+ input.onchange=()=>{if(input.value)select(input.value);else input.value=homeDate||day;};
  const today=btn("回今天",()=>select(china().slice(0,10)),heading);
  const strip=node("div",null,main,"strip"),indicator=node("i","",strip);
  const start=monday(homeDate||day),days=[];
@@ -1151,6 +1146,7 @@ function homeLead(day,clock){
    if(monday(d)!==start||day!==china().slice(0,10)){render();return;}
    const current=d===day,i=(ref(d)-ref(start))/ms;
    const weekNum=!restricted()&&data?.semester?Math.floor((ref(d)-ref(monday(data.semester)))/(7*ms))+1:0;
+   input.value=d;
    dateText.textContent=+d.slice(5,7)+"月"+ +d.slice(8)+"日";
    weekday.textContent="星期"+"一二三四五六日"[i]+(weekNum>0&&weekNum<=26?" · 第 "+weekNum+" 周":"");
    today.hidden=current;
@@ -1158,25 +1154,35 @@ function homeLead(day,clock){
    days.forEach((b,j)=>b.setAttribute("aria-pressed",String(i===j)));
    card.replaceChildren();agenda.replaceChildren();
    const view=restricted()?null:data;
-   const courseList=(view?.events||[]).filter(e=>e.date===d&&courseKinds.has(e.kind)&&!e.cancelled&&!["取消","停课","已取消","已停课","已撤销"].includes(e.status)).sort((a,b)=>(a.start||"99").localeCompare(b.start||"99"));
-   const live=stationItems.upcoming(view,d,current?china().slice(11,16):"00:00"),e=live[0];
-   if(e&&(current||e.date===d)){
-     const ongoing=current&&e.date===d&&e.start<=china().slice(11,16);
+   const now=china().slice(11,16);
+   const model=stationAgenda.forDay(view,d,day,now);
+   const courseList=model.courses,e=model.next||model.untimed;
+   const deadline=view&&stationAgenda.deadline(view,d,current?now:"00:00",visibleNotes());
+   const relevant=deadline && (current||deadline.day===d);
+   if(e){
      const lead=recordButton("events",e,card,"feature hero-record");
      node("station-lens",null,lead).setAttribute("aria-hidden","true");
-     node("span",(ongoing?"正在上课":!current?"第一节":"下一节")+(e.date===d?"":" · "+label(e.date))+"  ·  "+e.start+" – "+e.end,lead,"meta");
+     const title=model.current?"正在上课":current?"下一节":d<day?"当天课程":"第一节";
+     node("span",model.next?title+"  ·  "+e.start+" – "+e.end:"上课时间待核",lead,"meta");
      node("strong",e.title,lead);
      node("span",e.place||"地点待核",lead,"hero-room");
      if(e.status?.includes("待"))node("span",e.status,lead,"muted");
-     if(e.date===d&&live.some(x=>x!==e&&x.date===d&&x.start<e.end))muted("有时间重叠，请核对下方安排",lead);
-   }else{
+     if(model.conflicts.has(e))muted("时间冲突 · 请核对下方安排",lead);
+   }else if(!view){
      const empty=node("section",null,card,"feature");
-     node("strong",restricted()?"设备访问受限":!view?"尚未读取课表":courseList.length?current?"今天的课程已结束":"上课时间待核":"当天暂无已排课程",empty);
-     muted(!view?"在「更多 → 设备与同步」核对授权并刷新。":"可查看下方日程与学习建议。",empty);
+     node("strong",restricted()?"设备访问受限":"尚未读取课表",empty);
+     muted("在「更多 → 设备与同步」核对授权并刷新。",empty);
+   }else{
+     const action=btn("",relevant?()=>openDeadline(deadline):()=>choose("学习","学习建议"),card);
+     action.className="feature hero-record"+(relevant?" next-deadline":"");
+     node("station-lens",null,action).setAttribute("aria-hidden","true");
+     node("span",courseList.length?"今日课程已结束":current?"今天暂无排课":"当天暂无排课",action,"meta");
+     node("strong",relevant?deadline.item.title:"继续学习",action);
+     const caption=relevant?["最近截止",label(deadline.day),deadline.time].filter(Boolean).join(" · "):"打开学习建议";
+     node("span",caption,action,"muted");
    }
-   const deadline=current&&nearestDeadline(d,clock);
-   if(deadline){
-     const b=btn("",deadline.open,card);b.className="todo-row synced next-deadline";
+   if(e && relevant){
+     const b=btn("",()=>openDeadline(deadline),card);b.className="todo-row synced next-deadline";
      node("span",deadline.item.title,b);node("small",["最近截止",label(deadline.day),deadline.time].filter(Boolean).join(" · "),b,"muted");
    }
    if(!view)return;
@@ -1184,7 +1190,13 @@ function homeLead(day,clock){
    node("h2",current?"今日安排":label(d)+" 安排",line);
    btn("周课表 ›",()=>{week=start;labsOnly=false;choose("课表");},line);
    if(!courseList.length)muted("暂无已登记课程。",agenda);
-   courseList.forEach(e=>eventRow(e,agenda));
+   courseList.forEach(e=>eventRow(e,agenda,model.conflicts.has(e)));
+   if(model.later){
+     const later=model.later;
+     const row=recordButton("events",later,agenda,"next-class record-row");
+     node("small","下次上课 · "+label(later.date)+" · "+later.start+" – "+later.end,row,"muted");
+     node("strong",later.title,row);muted(later.place||"地点待核",row);
+   }
  }
  select(homeDate||day);
  const personal=restricted()?[]:(data?.tasks||[]).filter(t=>!t.done);
@@ -1213,7 +1225,7 @@ function homeLead(day,clock){
  find.ontoggle=()=>{if(find.isConnected)homeSearchOpen=find.open;};
  node("summary","搜索已同步内容",find);searchPanel(find);
  if(!data||restricted())return;
- const tomorrow=data.events.filter(e=>e.date===shift(day,1)&&courseKinds.has(e.kind)&&!e.cancelled);
+ const tomorrow=data.events.filter(e=>e.date===shift(day,1)&&stationAgenda.course(e));
  if(tomorrow.length){const item=node("details",null,main,"project");node("summary","明日速览 · "+tomorrow.length+" 项",item);for(const e of tomorrow)eventRow(e,item);}
  const lab=stationItems.upcoming(data,day,clock).find(e=>e.date>day&&e.kind.includes("实验"));
  if(lab){node("h2","下一场实验");muted(label(lab.date));eventRow(lab);}

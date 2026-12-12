@@ -100,6 +100,13 @@ html[data-glass-motion="off"] body .hero-record[data-touch-pressed] station-lens
 html[data-glass-motion="off"] body .desk-next:active station-lens{filter:none}
 @media(prefers-contrast:more){station-lens{display:none}}
 
+/* The date itself opens the platform calendar. Keep its whole label tappable. */
+.pick-day{position:relative;display:inline-flex;align-items:center;gap:9px;border-radius:10px;cursor:pointer}
+.pick-day::after{content:"";height:7px;width:7px;border:solid var(--mid);border-width:0 2px 2px 0;transform:rotate(45deg) translateY(-2px)}
+.pick-day:focus-within{outline:2px solid var(--fg);outline-offset:2px}
+.pick-day input[type=date]{position:absolute;inset:0;opacity:0;width:100%;height:100%;min-width:0;min-height:0;cursor:pointer;padding:0}
+.pick-day input::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;cursor:pointer}
+
 /* Desktop workstation */
 *{box-sizing:border-box}
 :root{

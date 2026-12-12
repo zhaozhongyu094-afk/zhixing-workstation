@@ -63,16 +63,21 @@ public class MainActivity extends Activity {
     private int dp(int n) { return Math.round(n * getResources().getDisplayMetrics().density); }
     private Button button(String label) {
         Button b = new Button(this, null, android.R.attr.borderlessButtonStyle);
-        b.setText(label); b.setTextSize(14); b.setAllCaps(false); b.setTextColor(0xff242321);
+        b.setText(label); b.setTextSize(14); b.setAllCaps(false);
+        b.setTextColor(new android.content.res.ColorStateList(
+            new int[][]{{-android.R.attr.state_enabled},{}},new int[]{0xff6d6963,0xff242321}));
         applyButtonFeedback(b,true);
         b.setMinimumWidth(dp(54)); b.setMinWidth(dp(54)); return b;
     }
     private void applyButtonFeedback(Button b,boolean filled){
         int left=b.getPaddingLeft(),top=b.getPaddingTop(),right=b.getPaddingRight(),bottom=b.getPaddingBottom();
         StateListDrawable background=new StateListDrawable();
+        background.addState(new int[]{-android.R.attr.state_enabled},buttonFace(0xfff7f6f3,0xffe4e1db));
         background.addState(new int[]{android.R.attr.state_pressed},buttonFace(0xffeae8e3,0xffc4c0ba));
         background.addState(new int[]{android.R.attr.state_focused},buttonFace(0xfffffefc,0xff242321));
         background.addState(new int[]{},buttonFace(filled?0xfffffefc:0,filled?0xffe4e1db:0));
+        b.setMinHeight(dp(48));
+        b.setMinimumHeight(dp(48));
         b.setBackground(background);
         b.setPadding(left,top,right,bottom);
     }
@@ -186,13 +191,18 @@ public class MainActivity extends Activity {
         panel.setPadding(dp(24),dp(12),dp(24),0);
         TextView info=new TextView(this);info.setText(message);info.setTextSize(15);info.setTextColor(0xff242321);panel.addView(info);
         Button notify=button("消息通知");notify.setOnClickListener(v->notificationSettings());panel.addView(notify);
-        AlertDialog.Builder box=new AlertDialog.Builder(this).setTitle("本机设备").setView(panel)
+        android.widget.ScrollView scroll=new android.widget.ScrollView(this);
+        scroll.addView(panel);
+        AlertDialog.Builder box=new AlertDialog.Builder(this).setTitle("本机设备").setView(scroll)
             .setNegativeButton("关闭",null).setPositiveButton(approved?"立即检查":"revoked".equals(state)?"重新申请":"检查授权",(d,b)->{
                 if("revoked".equals(state) && DeviceAccess.requestNewIdentity(this))setStatus("正在为本机生成新识别码…");
                 requestSync();
             });
         if(approved)box.setNeutralButton("离线导入 Wiki",(d,b)->pickWiki());
-        AlertDialog dialog=box.show();
+        showOptions(box.create());
+    }
+    private void showOptions(AlertDialog dialog){
+        dialog.show();
         for(int which:new int[]{AlertDialog.BUTTON_POSITIVE,AlertDialog.BUTTON_NEGATIVE,AlertDialog.BUTTON_NEUTRAL}){
             Button action=dialog.getButton(which);
             if(action!=null)applyButtonFeedback(action,false);
@@ -245,7 +255,7 @@ public class MainActivity extends Activity {
         timing.setOnClickListener(v->openReminderSetting(new Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
             Uri.parse("package:"+getPackageName()))));
         dialog.setOnDismissListener(d->updateReminderOptions=null);
-        refreshReminderOptions();dialog.show();
+        refreshReminderOptions();showOptions(dialog);
     }
     private void openReminderSetting(Intent target){
         try{startActivity(target);}
@@ -283,7 +293,7 @@ public class MainActivity extends Activity {
                     .setNegativeButton("继续编辑",null)
                     .setPositiveButton("放弃并退出",(d,which)->finishAfterTransition()).create();
                 dialog.setOnDismissListener(d->backPending=false);
-                dialog.show();
+                showOptions(dialog);
             }else{
                 backPending=false;
                 if("\"exit\"".equals(result))finishAfterTransition();

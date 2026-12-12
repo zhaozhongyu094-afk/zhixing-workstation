@@ -51,7 +51,8 @@
       const th=add(header,"th",null,d===today?"tt-today":"");th.colSpan=columns[i].length;th.scope="col";
       add(th,"strong","周"+"日一二三四五六"[new Date(d+"T00:00:00Z").getUTCDay()]);add(th,"small",Number(d.slice(5,7))+"/"+Number(d.slice(8)));
     });
-    const body=add(table,"tbody");
+    const body=add(table,"tbody"),top=new Map();
+    let used=0;
     for(let i=0;i<ticks.length-1;i++){
       const t=ticks[i],end=ticks[i+1],idx=times.findIndex(p=>p[0]<=t&&t<p[1]);
       const prior=times.filter(p=>p[1]<=t),next=times.find(p=>p[0]>t);
@@ -59,10 +60,13 @@
       const to=idx>=0?times[idx][1]:next?next[0]:ticks[ticks.length-1];
       const longGap=idx<0 && to-from>=45;
       let height=(end-t)/(to-from)*(idx>=0?43:longGap?25:5);
-      // An event entirely inside a break still needs a visible, selectable cell.
-      if(all.some(r=>r.start===t && r.end===end))height=Math.max(height,32);
+      // A course can span several ticks or be split by an overlapping course.
+      // Count only its own rows. Reserve 44px of touch area plus card insets.
+      top.set(t,used);
+      for(const r of all)if(r.end===end)height=Math.max(height,49-(used-top.get(r.start)));
       const row=add(body,"tr",null,idx<0?"tt-gap":"");
-      row.style.height=Math.max(2,height)+"px";
+      height=Math.max(2,height);used+=height;
+      row.style.height=height+"px";
       if(t===from){
         const th=add(row,"th",null,"tt-axis");th.rowSpan=ticks.indexOf(to)-i;th.scope="rowgroup";
         if(idx>=0){add(th,"strong",String(idx+1));add(th,"small",hhmm(t));}

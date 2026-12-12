@@ -656,9 +656,11 @@
     filters.onclick=event=>{
       const target=event.target.closest("[data-filter]");
       if(!target)return;
-      for(const b of filters.children)b.setAttribute("aria-pressed",String(b===target));
-      filters.nextElementSibling.dataset.tasks=target.dataset.filter;
-      paintTaskList();
+      stationMotion.switchGroup(filters,()=>{
+        for(const b of filters.children)b.setAttribute("aria-pressed",String(b===target));
+        filters.nextElementSibling.dataset.tasks=target.dataset.filter;
+        paintTaskList();
+      });
     };
     paintTaskList();
     form.elements.taskTitle.value=taskDraft.title;form.elements.taskDue.value=taskDraft.due;
@@ -797,17 +799,6 @@
     Object.assign(card.dataset,attrs.content.firstChild.dataset);
     const words=card.querySelector(".today-hero-text");
     words.innerHTML=heroText(content);
-    const wave=card.querySelector("img");
-    wave.style.transform=animate?`translateX(${(daysBetween(monday(day),day)-4)*1.65}%)`:"";
-    if(animate&&document.documentElement.dataset.glassMotion==="on"){
-      for(const el of [words,root.querySelector(".today-agenda")]){
-        const prev=getComputedStyle(el);
-        const opacity=Number(prev.opacity);
-        const from=prev.transform==="none"?`translateX(${day>old?8:-8}px)`:prev.transform;
-        el.getAnimations().forEach(a=>a.cancel());
-        el.animate([{transform:from,opacity:Math.min(.65,opacity)},{transform:"none",opacity:1}],{duration:180,easing:"cubic-bezier(.23,1,.32,1)"});
-      }
-    }
   }
   function continueReading(s){
     const daily=s.desktopDaily||{},docs=new Map(s.docs.map(d=>[d.path,d]));
@@ -1217,8 +1208,14 @@
       return;
     }
     if(name==="week"){ui.week=id;window.Work.render();return;}
-    if(name==="calendarMode"){ui.calendarMode=id;window.Work.render();return;}
-    if(name==="evidence"){ui.evidence=id;window.Work.render();return;}
+    if(name==="calendarMode" || name==="evidence"){
+      if(ui[name]===id)return;
+      stationMotion.switchGroup(button.closest(".v-pills"),()=>{
+        ui[name]=id;window.Work.render();
+        return document.querySelector('#main [data-view-action="'+name+'"]')?.closest(".v-pills");
+      });
+      return;
+    }
     if(name==="more"){ui.results+=30;document.querySelector("#viewResults").innerHTML=results(s);return;}
     if(name==="import"){importForm();return;}
     if(name==="commitImport"&&pending){

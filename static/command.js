@@ -49,6 +49,8 @@
   });
   el('theme').onclick=toggle;
   window.addEventListener('stationglasschange',stop);
+  document.addEventListener('keydown',stop,true);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();});
   window.addEventListener('storage',e=>{
     if(e.key==='zhixing-theme'){stop();setTheme(e.newValue==='dark');}
     if(e.key==='zhixing-rail')fold(e.newValue==='folded');

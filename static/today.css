@@ -70,7 +70,7 @@
 #dialog .course-detail .course-summary>p{display:flex;align-items:center;gap:9px;font-size:15px;color:var(--mid);margin:12px 0;overflow-wrap:anywhere}
 .course-links{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:22px 0}
 .course-links:empty,.course-notes:empty{display:none}
-#dialog .course-links button{min-height:40px;padding:0 15px;border-radius:30px;font-weight:500;background:var(--bg);border:1px solid var(--edge)}
+#dialog .course-links button{min-height:44px;padding:0 15px;border-radius:30px;font-weight:500;background:var(--bg);border:1px solid var(--edge)}
 .course-note,.course-detail details{border-top:1px solid var(--edge);margin-top:23px;padding-top:20px}
 .course-detail summary{font-size:14px;color:var(--mid);cursor:pointer;line-height:1.6}
 .course-note label{display:block;margin:0 0 11px;font-size:15px;font-weight:600}
@@ -103,17 +103,15 @@
   .today-reading{padding:0}
 }
 @media(hover:hover) and (pointer:fine){
-  .today-page .today-week button[aria-pressed=false]:hover,.today-page .today-heading .today-add:hover,.today-page .today-book:hover i{background:var(--hover)}
+  .today-page .today-week button[aria-pressed=false]:hover{ text-decoration:underline;text-underline-offset:4px }
+  .today-page .today-heading .today-add:hover,.today-page .today-book:hover i{background:var(--hover)}
   .today-page :is(.today-row,.today-book):hover{color:var(--mid)}
   .today-page .today-date button:hover,.today-page .today-heading button:hover{color:var(--fg);text-decoration:underline;text-underline-offset:4px}
-  .today-page button.today-hero:hover .today-open{transform:translate(2px,-2px)}
+  html[data-glass-motion=on]:not(.keyboard-input) .today-page button.today-hero:hover .today-open{transform:translate(2px,-2px)}
 }
 @media(prefers-reduced-motion:no-preference){
-  [data-glass-motion=on] .today-week:not(.instant) i{transition:transform 220ms var(--ease)}
-  [data-glass-motion=on] .today-week:not(.instant) button,[data-glass-motion=on] .today-week:not(.instant) button span{transition:color 130ms}
-  [data-glass-motion=on] .today-hero img{transition:transform 350ms var(--ease)}
-  [data-glass-motion=on] .today-hero,[data-glass-motion=on] .today-open{transition:transform 140ms var(--ease)}
-  [data-glass-motion=on] .today-hero:active{transform:scale(.985)}
+  html[data-glass-motion=on]:not(.keyboard-input) .today-week:not(.instant) i{transition:transform 220ms var(--ease)}
+  html[data-glass-motion=on]:not(.keyboard-input) .today-open{transition:transform 140ms var(--ease)}
 }
 @media(forced-colors:active){
   .today-week i,.today-hero img{display:none}
@@ -126,3 +124,8 @@
 #taskFilters button{min-height:38px;padding:0 13px;border-radius:30px;border:0;font-size:14px;color:var(--mid);background:var(--bg)}
 #taskFilters button[aria-pressed=true]{color:var(--paper);background:var(--fg)}
 @media(forced-colors:active){#taskFilters button[aria-pressed=true]{outline:2px solid Highlight;outline-offset:-2px}}
+
+@media(forced-colors:none) and (prefers-contrast:no-preference){
+  html[data-glass-motion=on] .today-page .today-week button{color:white;mix-blend-mode:difference}
+  html[data-glass-motion=on] .today-week button span{color:inherit;opacity:.78}
+}

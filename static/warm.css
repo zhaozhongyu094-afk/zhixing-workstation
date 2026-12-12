@@ -137,11 +137,7 @@ html:has(#dialog:modal){overflow:hidden}
   #commandList{max-height:calc(100dvh - 190px)}
 }
 @media(prefers-reduced-motion:no-preference){
-  [data-glass-motion=on] :where(button,.base-button):not(:disabled){transition:scale .12s var(--ease),background-color .12s ease}
-  [data-glass-motion=on] :where(button,.base-button):active:not(:disabled,:focus-visible){scale:.97}
-  [data-glass-motion=on] #dialog[data-animate][open]::backdrop{animation:dim .19s ease-out}
-  [data-glass-motion=on] #dialog[data-animate]:has(#commandField)[open]{animation:enter-search .17s var(--ease)}
-  @keyframes enter-search{from{opacity:0;transform:translateY(-4px) scale(.985)}}
+  [data-glass-motion=on] #dialog[data-animate][open]:not(:has(#commandField))::backdrop{animation:dim .19s var(--ease)}
   @keyframes dim{from{opacity:0}}
 }
 [data-glass-motion=off] :is(#toast,button,.base-button){animation:none;transition:none;transform:none;scale:none}
@@ -155,7 +151,7 @@ html:has(#dialog:modal){overflow:hidden}
 .section-filters button{border:1px solid var(--edge);border-radius:22px;min-height:40px;padding:0 16px;background:var(--paper);font-size:14px;color:var(--mid)}
 .section-filters button[aria-pressed=true]{background:var(--fg);border-color:var(--fg);color:var(--paper)}
 @media(pointer:coarse){.section-filters button{min-height:44px}}
-@media(hover:hover){.section-filters button[aria-pressed=false]:hover{background:var(--hover)}}
+@media(hover:hover) and (pointer:fine){.section-filters button[aria-pressed=false]:hover{background:var(--hover)}}
 
 @media(pointer:coarse){
   #theme,#menu,#quick,#globalSearch,.dialogClose,#dialogBack{min-width:44px;min-height:44px}
@@ -177,15 +173,30 @@ html:has(#dialog:modal){overflow:hidden}
 }
 
 /* Keep the subject and its actions in view alongside the section switcher. */
-#main[data-page=study] .section-filters{background:var(--hover);width:fit-content;max-width:100%;border-radius:25px;padding:4px;gap:3px;margin:0}
-#main[data-page=study] .section-filters button{border:0;min-height:44px;background:transparent;color:var(--mid)}
-#main[data-page=study] .section-filters [aria-pressed=true]{background:var(--paper);color:var(--fg);box-shadow:0 1px 3px #2017071c;font-weight:600}
-@media(hover:hover){
-  #main[data-page=study] .section-filters [aria-pressed=false]:hover{color:var(--fg);text-decoration:underline;text-underline-offset:4px}
+:is(#main .section-filters,#main .v-pills,#dialog #taskFilters){background:var(--hover);width:fit-content;max-width:100%;border-radius:25px;padding:4px;gap:3px;margin:0}
+:is(#main .section-filters,#main .v-pills,#dialog #taskFilters) button{border:0;border-radius:22px;min-height:44px;background:transparent;color:var(--mid)}
+:is(#main .section-filters,#main .v-pills,#dialog #taskFilters) [aria-pressed=true]{background:var(--paper);color:var(--fg);box-shadow:0 1px 3px #2017071c;font-weight:600}
+@media(hover:hover) and (pointer:fine){
+  :is(#main .section-filters,#main .v-pills,#dialog #taskFilters) [aria-pressed=false]:hover{color:var(--fg);text-decoration:underline;text-underline-offset:4px}
 }
 @media(min-width:1120px){
   #main[data-page=study] .v-root{grid-template-columns:minmax(0,1fr) auto;align-items:center}
   #main[data-page=study] .v-root>:not(.v-page-title,.section-filters){grid-column:1/-1}
   #main[data-page=study] .v-section.review-board .review-caption{margin-top:6px}
 }
-@media(forced-colors:active){#main[data-page=study] .section-filters [aria-pressed=true]{outline:2px solid Highlight}}
+
+html.keyboard-input #dialog[open]::backdrop{animation:none}
+@media(any-pointer:coarse){
+ :is(#rail,.workspace,#dialog) :is(button:not(.inline-link,.tt-card),summary,.v-button,.brand,.base-button),#main .today-page .today-heading button{
+   min-height:44px;min-width:min(44px,100%)
+ }
+ #dialogSearch{right:68px}
+ .workspace-tools select{min-height:44px}
+ .v-root input:not([type=checkbox]),#dialog input,#dialog textarea{font-size:max(16px,1rem)}
+}
+
+#dialog #taskFilters{margin:14px 0}
+#toast button{min-height:44px;min-width:44px}
+@media(forced-colors:active){
+  :is(#main .section-filters,#main .v-pills,#dialog #taskFilters) button[aria-pressed=true]{outline:2px solid Highlight;outline-offset:-2px}
+}

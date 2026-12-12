@@ -9,6 +9,15 @@ function rememberPage(){
  pagePositions.set(pageKey(),position);
  rememberArticle(position);
 }
+function chooseMode(group,name,mode){
+ const focus=group.contains(document.activeElement);
+ stationMotion.switchGroup(group,()=>{
+   choose(name,mode);
+   const next=main.querySelector(".modes");
+   if(focus)next?.querySelector('[aria-pressed=true]')?.focus({preventScroll:true});
+   return next;
+ });
+}
 function choose(name,mode,{fresh=false}={}){
  const same=name===tab && (!mode || (name==="记录"?toolMode:projectMode)===mode);
  if(same && !fresh){window.scrollTo(0,0);return;}

@@ -8,6 +8,7 @@
 <!-- shared:diary.css -->
 <!-- phone:chrome.css -->
 <!-- shared:review.css -->
+<!-- shared:motion.css -->
 </head><body>
 <div class="chrome-edge chrome-top" aria-hidden="true"></div>
 <header class="page-heading">
@@ -70,6 +71,7 @@
 <!-- shared:notereader.js -->
 <!-- shared:diary.js -->
 <!-- workstation-material:js -->
+<!-- shared:motion.js -->
 <script>
 "use strict";
 const stage=document.querySelector("main"),nav=document.querySelector("nav"),tabs=["今日","课表","学习","事项","记录"];
@@ -88,12 +90,12 @@ function btn(text,callback,parent){const b=node("button",text,parent);b.onclick=
 const sheet=document.getElementById("itemSheet"),sheetPanel=sheet.firstElementChild;
 stationGlass.dockRim(nav);
 const reduceMotion=window.matchMedia("(prefers-reduced-motion: reduce)");
-const sheetOffset="translateY(34px)";
+const sheetOffset="translateY(32px)",drawerEase="cubic-bezier(.32,.72,0,1)";
 let detailState=null,returnFocus=null,panelMotion=null,leaving=false;
 function canMoveSheet(){
   return stationGlass.motion() && !reduceMotion.matches && !document.documentElement.classList.contains("keyboard-input") && !!sheetPanel.animate;
 }
-function movePanel(from,to,duration,easing=getComputedStyle(sheetPanel).getPropertyValue("--ease-out").trim()){
+function movePanel(from,to,duration,easing=drawerEase){
   panelMotion=sheetPanel.animate([{transform:from},{transform:to}],{duration,easing,fill:"forwards"});
   return panelMotion;
 }
@@ -104,13 +106,13 @@ function finishSheet(){
   releaseGrip();stopPanelMotion();leaving=false;sheet.classList.remove("is-leaving");
   if(sheet.open){sheet.close();didCloseSheet();}
 }
-window.closeStationSheet=function(animate=true,startTransform=null){
+window.closeStationSheet=function(animate=true,startTransform=null,duration=220){
   if(!sheet.open)return false;
   if(!animate || !canMoveSheet()){finishSheet();return true;}
   if(leaving)return true;
   const from=startTransform ?? getComputedStyle(sheetPanel).transform;
   stopPanelMotion();leaving=true;sheet.classList.add("is-leaving");
-  const exit=movePanel(from,"translateY(100%)",200,"ease-in-out");
+  const exit=movePanel(from,"translateY(100%)",duration,startTransform?drawerEase:"ease-out");
   exit.finished.then(()=>{if(panelMotion===exit)finishSheet();},()=>{});
   return true;
 };
@@ -123,9 +125,9 @@ window.addEventListener("blur",()=>{if(pulling)releaseGrip();});
 document.addEventListener("visibilitychange",()=>{if(document.hidden)settleSheetMotion();});
 window.addEventListener("stationglasschange",()=>{if(!stationGlass.motion())settleSheetMotion();});
 document.addEventListener("keydown",e=>{
-  if(panelMotion)settleSheetMotion();
+  if(panelMotion || pulling)settleSheetMotion();
   if(e.key==="Escape" && sheet.open && !e.isComposing && e.keyCode!==229){
-    e.preventDefault();window.closeStationSheet(false);
+    e.preventDefault();if(!e.repeat)window.closeStationSheet(false);
   }
 },true);
 function didCloseSheet(){
@@ -165,13 +167,14 @@ function grip(handle){
    const shade=Number(getComputedStyle(sheet,"::backdrop").opacity);
    sheetPanel.style.transform="translateY("+y+"px)";
    stopPanelMotion();leaving=false;sheet.classList.remove("is-leaving");sheet.classList.add("held");
-   pulling={id:e.pointerId,start:e.clientY,offset:y,height:sheetPanel.offsetHeight,shade,last:e.clientY,direction:0,samples:[[e.timeStamp,e.clientY]]};
+   pulling={handle,id:e.pointerId,start:e.clientY,offset:y,height:sheetPanel.offsetHeight,shade,last:e.clientY,direction:0,samples:[[e.timeStamp,e.clientY]]};
    sheet.style.setProperty("--shade",shade);
    handle.setPointerCapture(e.pointerId);
  };
  handle.onpointermove=e=>{
    const g=pulling;if(!g||g.id!==e.pointerId)return;
-   const y=Math.min(g.height,Math.max(0,e.clientY-g.start+g.offset));
+   const deltaY=e.clientY-g.start+g.offset;
+   const y=Math.min(g.height,deltaY<0?-12*(1-Math.exp(deltaY/60)):deltaY);
    if(Math.abs(e.clientY-g.last)>=1){g.direction=Math.sign(e.clientY-g.last);g.last=e.clientY;}
    sheetPanel.style.transform="translateY("+y+"px)";
    const delta=y-g.offset;
@@ -187,18 +190,22 @@ function grip(handle){
    const from=getComputedStyle(sheetPanel).transform,dy=new DOMMatrix(from).m42;
    const down=g.direction>0 && e.clientY>=g.last-1;
    if(e.type==="pointerup" && down && (dy>=g.height*.45 || (e.clientY-g.start>=24 && v>=.6))){
-     window.closeStationSheet(true,from);releaseGrip();return;
+     const travel=Math.max(0,g.height-dy);
+     const duration=Math.max(120,Math.min(230,travel/Math.max(1,v)*1.15));
+     window.closeStationSheet(true,from,duration);releaseGrip();return;
    }
    releaseGrip();
-   if(canMoveSheet()){
-     const spring=movePanel(from,"none",Math.min(340,190+dy*.45));
+   if(canMoveSheet()&&Math.abs(dy)>.5){
+     const spring=movePanel(from,"none",Math.max(140,Math.min(265,175+Math.abs(dy)*.4+Math.min(0,v)*45)));
      spring.finished.then(()=>{if(panelMotion===spring)stopPanelMotion();},()=>{});
    }
  }
  handle.onpointercancel=handle.onlostpointercapture=handle.onpointerup=end;
 }
 function releaseGrip(){
- pulling=null;sheet.classList.remove("held");sheet.style.removeProperty("--shade");sheetPanel.style.transform="";
+ const g=pulling;pulling=null;
+ if(g?.handle.hasPointerCapture(g.id))g.handle.releasePointerCapture(g.id);
+ sheet.classList.remove("held");sheet.style.removeProperty("--shade");sheetPanel.style.transform="";
 }
 
 function sheetBody(title){
@@ -215,7 +222,7 @@ function sheetBody(title){
   if(!sheet.open){window.stationChrome.sheetState(true);sheet.showModal();}
   if(opening || refocus)close.focus({preventScroll:true});
   if(opening && canMoveSheet()){
-    const entrance=movePanel(from,"none",255);
+    const entrance=movePanel(from,"none",220);
     entrance.finished.then(()=>{if(panelMotion===entrance)stopPanelMotion();},()=>{});
   }
   sheetPanel.scrollTop=0;return body;
@@ -1115,7 +1122,7 @@ function render(){
  if(tab==="记录"){
    const modes=node("div",null,main,"modes tool-modes");modes.setAttribute("role","group");modes.setAttribute("aria-label","笔记与专注");
    for(const [key,title] of [["notes","笔记"],["diary","今日日记"],["focus","专注计时"]]){
-     const button=btn(title,()=>choose("记录",key),modes);button.setAttribute("aria-pressed",String(toolMode===key));
+     const button=btn(title,()=>chooseMode(modes,"记录",key),modes);button.setAttribute("aria-pressed",String(toolMode===key));
    }
    if(toolMode==="diary"){
      const b=window.StationDiary;
@@ -1145,7 +1152,7 @@ function render(){
  } else if(tab==="学习"){
    const modes=node("div",null,main,"modes");modes.setAttribute("role","group");modes.setAttribute("aria-label","项目与学习");
    for(const mode of ["学习建议","期末复习","Wiki","项目列表"]){
-     const control=btn(mode,()=>{studyReturn=null;choose("学习",mode);},modes);control.setAttribute("aria-pressed",String(mode===projectMode));
+     const control=btn(mode,()=>{studyReturn=null;chooseMode(modes,"学习",mode);},modes);control.setAttribute("aria-pressed",String(mode===projectMode));
    }
    if(projectMode==="Wiki"){wikiPage();return;}
    if(!data){muted("尚无项目快照，离线笔记请打开 Wiki。");return;}

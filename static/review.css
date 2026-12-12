@@ -16,7 +16,7 @@
 .review-filters{margin:9px 0 12px;gap:20px}
 .review-board button,.review-shortcut{font:inherit;cursor:pointer;min-height:44px;touch-action:manipulation}
 .review-board button{color:inherit;background:transparent;border:1px solid transparent;border-radius:22px;padding:8px 14px;font-size:.92rem;line-height:1.5}
-.review-board .review-filters button{font-size:.9rem;padding-inline:1px;position:relative;color:var(--mid);border:0;border-radius:0}
+.review-board .review-filters button{font-size:.9rem;min-width:44px;padding-inline:1px;position:relative;color:var(--mid);border:0;border-radius:0}
 .review-board .review-filters [aria-pressed=true]{font-weight:600;color:var(--fg)}
 .review-filters [aria-pressed=true]::after{content:"";position:absolute;left:0;right:0;bottom:0;height:2px;border-radius:1px;background:currentColor}
 .review-layout{display:grid;grid-template-columns:minmax(210px,33%) minmax(0,1fr);gap:24px;align-items:start;margin-top:12px}
@@ -80,15 +80,9 @@
 .review-session h3:first-child{color:var(--mid);font-size:.88rem}
 .review-session #shared-clock{font-size:clamp(26px,4vw,46px);font-weight:600;font-variant-numeric:tabular-nums;margin:12px 0}
 .review-session #shared-timer{background:var(--fg);color:var(--paper);min-height:44px;padding-inline:22px;border-radius:99px}
-@media(pointer:fine){
+@media(hover:hover) and (pointer:fine){
  .review-board .review-filters button:hover,.review-link:hover{text-decoration:underline;text-underline-offset:4px}
 }
-.review-board button:not(:disabled):active,.review-shortcut:active{opacity:.72}
-@media(prefers-reduced-motion:no-preference){
- html[data-glass-motion=on]:not(.keyboard-input) :is(.review-actions button,.review-shortcut){transition:scale 140ms cubic-bezier(.23,1,.32,1)}
- html[data-glass-motion=on]:not(.keyboard-input) :is(.review-actions button,.review-shortcut)[data-touch-pressed]{scale:.975}
-}
-
 .review-shortcut:has(.review-ring){padding-left:62px}
 .review-ring{position:absolute;left:16px;top:50%;transform:translateY(-50%);width:33px;aspect-ratio:1;border-radius:50%;
  background:conic-gradient(var(--fg) var(--done),var(--edge) 0);mask:radial-gradient(closest-side,transparent 72%,black 77%)}

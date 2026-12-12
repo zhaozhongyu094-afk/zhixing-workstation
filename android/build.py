@@ -69,7 +69,7 @@ def main():
             if html.count(tag) != 1 or not boundary or not desktop.strip():
                 raise ValueError(f"Missing workstation material boundary in {ext}")
             html = html.replace(tag, f"<{element}>{material}</{element}>")
-        for name, element in (("agenda.js","script"),("position.js","script"),("review.js","script"),("review.css","style"),("timetable.js","script"),("timetable.css","style"),("reader-vendor/markdown-it.min.js","script"),
+        for name, element in (("agenda.js","script"),("position.js","script"),("review.js","script"),("review.css","style"),("motion.js","script"),("motion.css","style"),("timetable.js","script"),("timetable.css","style"),("reader-vendor/markdown-it.min.js","script"),
                              ("reader-vendor/temml.min.js","script"),("reader-vendor/temml.css","style"),
                              ("diary.js","script"),("diary.css","style"),("notereader.css","style"),("notereader.js","script")):
             tag = f"<!-- shared:{name} -->"

@@ -20,7 +20,7 @@ button{background:none;border:0;padding:6px 12px;border-radius:12px;overflow-wra
 textarea,input:not([type=checkbox]),select{padding:10px 12px;min-height:44px;width:100%;max-width:100%;background:var(--bg);border:1px solid var(--edge);border-radius:12px}
 textarea{display:block;min-height:103px;resize:vertical}
 input[type=checkbox]{width:19px;height:19px;flex:none}
-html.touch-input :is(button,a,summary)[data-touch-pressed],html:not(.touch-input) :is(button:not(:disabled),a,summary):active{background-color:var(--press-fill,var(--hover))}
+html [data-touch-pressed]:is(button,a,summary){background-color:var(--press-fill,var(--hover))}
 .glass-action,.modes button,.diary-page .diary-button{background:var(--hover);border-radius:99px;padding-inline:16px;font-size:.9rem;border:0;color:var(--fg)}
 .primary,.modes button[aria-pressed=true],.week .lab-toggle[aria-pressed=true]{background:var(--fg);color:var(--paper);font-weight:560;--press-fill:var(--mid)}
 button:disabled{opacity:.4;cursor:default}
@@ -88,6 +88,7 @@ html:not([data-glass=static]) :is(.chrome-title,.chrome-tools,#chrome-back){
  border:1px solid var(--edge);box-shadow:0 16px 50px #221e151c
 }
 .glass-choice,.chrome-menu a{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 10px;font-size:.94rem;text-decoration:none}
+.chrome-menu a{min-height:46px}
 .chrome-menu select{width:auto}
 .chrome-menu p{margin:4px 10px;color:var(--mid);font-size:.82rem}
 .chrome-actions [hidden],.chrome-menu [hidden],.chrome-edge,#reminder-setup{display:none}
@@ -129,6 +130,9 @@ html[data-glass=full] .chrome-actions:has(.chrome-attention:not([hidden])) .glas
 }
 html.sheet-open{overflow:hidden}
 html[data-glass-motion=on]:not(.keyboard-input) :is(.page-heading,nav){transition:opacity 150ms var(--ease)}
+html[data-glass-motion=on].chrome-away:not(.keyboard-input,.sheet-open,.editing) :is(.page-heading,nav){
+ transition:opacity 150ms var(--ease),visibility 0s 150ms
+}
 .chrome-away :is(.page-heading,nav),.sheet-open nav,.editing nav{opacity:0;visibility:hidden;pointer-events:none}
 .editing main{padding-bottom:14px}
 .calendar-page .page-heading{position:relative}
@@ -140,34 +144,35 @@ nav{
  background:var(--paper);box-shadow:0 6px 34px #1e171414,0 1px 6px #1e17140a
 }
 html:not([data-glass=static]) nav{background:transparent}
-html:not([data-glass=static]) nav::before{
- content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;
- background:color-mix(in srgb,var(--paper) 76%,transparent);backdrop-filter:blur(5px);
-}
-/* The frosted base follows the lens. Only the active lens samples sharp detail. */
-html[data-glass=full] nav:before{
- backdrop-filter:blur(12px);background:color-mix(in srgb,var(--paper) 82%,transparent);
+.dock-pane{position:absolute;inset:0;border-radius:inherit;pointer-events:none;overflow:hidden}
+html[data-glass=light] .dock-pane{background:color-mix(in srgb,var(--paper) 76%,transparent);backdrop-filter:blur(5px)}
+html[data-glass=full] .dock-pane span{
+ position:absolute;inset:0 -50%;backdrop-filter:blur(12px);background:color-mix(in srgb,var(--paper) 82%,transparent);
  mask-image:radial-gradient(ellipse 5% 45% at center,#0003 77%,black 100%);
- mask-size:200% 100%;mask-position:calc(90% - var(--drag-index,var(--dock-index,0))*20%) 0
+ transform:translateX(calc((var(--dock-index,0) - 2)*(10% - 1.6px)))
 }
-html[data-glass=full][data-glass-motion=on]:not(.keyboard-input) nav:not(:has(.tracking))::before{
- transition:mask-position 220ms var(--ease)
+html[data-glass=full][data-glass-motion=on]:not(.keyboard-input) nav:not(:has(.tracking)) .dock-pane span{
+ transition:transform 220ms var(--ease)
 }
 nav button{touch-action:pan-y pinch-zoom;user-select:none;z-index:2;border-radius:99px;padding:4px 0;min-width:0;min-height:55px;text-align:center;color:var(--mid);font-size:.72rem;line-height:1.3;--press-fill:transparent}
-nav button[aria-pressed=true],nav button.over{color:var(--paper);font-weight:600}
-nav:has(.tracking) button:not(.over){color:var(--mid)}
-nav button svg{display:block;margin:0 auto 3px;width:21px;height:21px}
+nav button,.dock-ink>span{display:flex;flex-direction:column;align-items:center;justify-content:center}
+.dock-ink{
+ display:grid;position:absolute;left:0;inset-block:0;width:calc(500% + 8px);grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;
+ color:var(--paper);font-size:.72rem;font-weight:600;line-height:1.3;
+ transform:translateX(calc(var(--dock-index,0)*(-20% - .4px)))
+}
+.dock-ink>span::after{content:attr(data-name)}
+nav button svg,.dock-ink svg{display:block;margin:0 auto 3px;width:21px;height:21px}
 .dock-lens{
- pointer-events:none;position:absolute;top:5px;bottom:5px;left:5px;width:calc((100% - 18px)/5);border-radius:999px;
+ z-index:3;overflow:hidden;pointer-events:none;position:absolute;top:5px;bottom:5px;left:5px;width:calc((100% - 18px)/5);border-radius:999px;
  background:var(--fg);transform:translateX(calc(var(--dock-index,0)*(100% + 2px)))
 }
 html[data-glass=full] nav.optical-dock .dock-lens{backdrop-filter:url(#dock-rim)}
 html[data-glass=full] .dock-lens{background:color-mix(in srgb,var(--fg) 79%,transparent);box-shadow:0 1px 4px #1c140e20}
 html[data-glass=full] .dock-lens::before{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 1px 1px #ffffff30;background:radial-gradient(ellipse,var(--fg) 30%,transparent 71%)}
 html[data-glass-motion=on]:not(.keyboard-input) .dock-lens:not(.tracking),
+html[data-glass-motion=on]:not(.keyboard-input) .dock-lens:not(.tracking) .dock-ink,
 html[data-glass-motion=on]:not(.keyboard-input) .strip i{transition:transform 220ms var(--ease)}
-html[data-glass-motion=on]:not(.keyboard-input) :is(.glass-action,.utilities button,.chrome-more>summary,.hero-record){transition:scale 120ms var(--ease)}
-html[data-glass-motion=on]:not(.keyboard-input) :is(.glass-action,.utilities button,.chrome-more>summary,.hero-record)[data-touch-pressed]{scale:.97}
 /* Native details handles focus and Escape. Let a second tap reverse the painted menu. */
 @supports selector(details::details-content){
  html[data-glass-motion=on]:not(.keyboard-input) .chrome-more::details-content{content-visibility:visible}
@@ -181,7 +186,7 @@ html[data-glass-motion=on]:not(.keyboard-input) :is(.glass-action,.utilities but
  .chrome-more:not([open]) .chrome-menu{pointer-events:none}
 }
 ::view-transition-old(root),::view-transition-new(root){animation:none;mix-blend-mode:normal}
-::view-transition-new(root){animation:spread 280ms cubic-bezier(.77,0,.175,1)}
+html[data-glass-motion=on]:not(.keyboard-input)::view-transition-new(root){animation:spread 280ms cubic-bezier(.77,0,.175,1)}
 @keyframes spread{from{clip-path:circle(0 at var(--point))}to{clip-path:circle(var(--radius) at var(--point))}}
 .date-title{display:flex;align-items:baseline;gap:9px;margin:4px 0 13px;flex-wrap:wrap}
 .date-title strong{font-size:clamp(1.7rem,8.5vw,2.2rem);letter-spacing:-.04em}
@@ -218,7 +223,7 @@ body .feature.hero-record:has(station-lens) :is(.meta,.muted,.hero-room){display
 #itemSheet{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;background:transparent;color:var(--fg);overflow:hidden}
 #itemSheet[open]{display:flex;justify-content:center;align-items:flex-end}
 #itemSheet::backdrop{background:rgba(19,17,13,.32);opacity:var(--shade,1)}
-html[data-glass-motion=on]:not(.keyboard-input) #itemSheet:not(.held)::backdrop{transition:opacity 190ms var(--ease)}
+html[data-glass-motion=on]:not(.keyboard-input) #itemSheet:not(.held)::backdrop{transition:opacity 200ms cubic-bezier(.32,.72,0,1)}
 @starting-style{#itemSheet[open]::backdrop{opacity:0}}
 #itemSheet.is-leaving::backdrop{opacity:0}
 #itemSheet.is-leaving :is(.sheet-body,.sheet-head){pointer-events:none}
@@ -227,7 +232,7 @@ html[data-glass-motion=on]:not(.keyboard-input) #itemSheet:not(.held)::backdrop{
  background:var(--paper);border:1px solid var(--edge);border-radius:27px 27px 0 0;overflow-y:auto;overscroll-behavior:contain;
  box-shadow:0 -9px 38px #241e1412;scroll-padding-top:40px
 }
-.grip{position:sticky;top:0;background:var(--paper);height:36px;touch-action:none;display:grid;place-items:center;cursor:grab}
+.grip{position:sticky;top:0;z-index:1;background:var(--paper);height:44px;touch-action:none;display:grid;place-items:center;cursor:grab}
 .grip:before{content:"";height:5px;width:42px;border-radius:8px;background:var(--edge)}
 .sheet-head{display:flex;align-items:center;gap:10px;justify-content:space-between}
 .sheet-head h2{font-size:1.6rem;margin:4px 0;font-weight:620;overflow-wrap:anywhere}
@@ -252,7 +257,7 @@ html[data-glass-motion=on]:not(.keyboard-input) #itemSheet:not(.held)::backdrop{
 .note-list .local-item label:has(:checked) span{text-decoration:line-through;color:var(--mid)}
 .timer-readout{font:600 clamp(3rem,15vw,5.5rem)/1.15 sans-serif;letter-spacing:-.045em;font-variant-numeric:tabular-nums}
 .week{flex-wrap:nowrap;gap:4px;margin:6px -4px 12px}
-.week button{padding:4px;min-width:34px}
+.week button{padding:4px;min-width:44px}
 .week button[data-week=current]{flex:1;font-size:.88rem}
 .week button[data-week=next],.week button[data-week=prev]{font-size:1.5rem}
 .week .lab-toggle{border:1px solid var(--edge);width:56px;font-size:.86rem}
@@ -283,6 +288,7 @@ html[data-glass-motion=on]:not(.keyboard-input) #itemSheet:not(.held)::backdrop{
 @media(prefers-contrast:more),(forced-colors:active){
  html[data-theme]{--fg:CanvasText;--mid:CanvasText;--bg:Canvas;--paper:Canvas;--edge:CanvasText;--hover:Canvas}
  nav button[aria-pressed=true],.strip button[aria-pressed=true]{outline:2px solid Highlight;outline-offset:-3px}
+ .dock-lens{display:none}
 }
 html[data-glass=full] nav::after{
  content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;
@@ -340,7 +346,7 @@ html[data-glass=full] nav::after{
  html[data-glass=full] :is(.chrome-title,.chrome-tools,#chrome-back){
    border-radius:32px;background:linear-gradient(150deg,#fff1,transparent 55%,#fff1),color-mix(in srgb,var(--paper) 82%,transparent)
  }
- html[data-glass=full] nav::before{box-shadow:var(--rim)}
+ html[data-glass=full] .dock-pane{box-shadow:var(--rim)}
 }
 #focus{text-align:center;padding:20px 12px 23px;border-radius:26px}
 #focus h3{margin:0}
@@ -361,3 +367,26 @@ html[data-glass=full] nav::after{
 #focus .focus-presentation{justify-content:center;margin-top:18px}
 @media(max-height:520px){.focus-dial{width:min(80%,200px)}}
 @media(forced-colors:active){.modes [aria-pressed=true]{outline:2px solid Highlight}.focus-dial{border:3px solid CanvasText}}
+
+@media(max-width:345px) and (min-width:308px){
+ .strip{margin-inline:calc(50% - 49.5vw)}
+}
+@media(max-width:300px){.week{flex-wrap:wrap}}
+#itemSheet.held .grip{cursor:grabbing}
+#itemSheet.held .grip:before{background:var(--mid)}
+html[data-glass-motion=on]:not(.keyboard-input) .grip:before{transition:transform 150ms var(--ease)}
+html[data-glass-motion=on] #itemSheet.held .grip:before{transform:scaleX(.82)}
+
+/* Contrasting text follows the moving background, including between two stops. */
+@media(forced-colors:none) and (prefers-contrast:no-preference){
+ html[data-glass-motion=on] .strip{background:var(--bg)}
+ html[data-glass-motion=on] .strip button{
+   color:white;mix-blend-mode:difference;opacity:.73
+ }
+ html[data-glass-motion=on] .strip button:is([aria-pressed=true],.over){opacity:1}
+ html[data-glass-motion=on] .strip button strong{color:inherit}
+ html[data-glass-motion=on] .strip button[data-touch-pressed]{opacity:.6}
+}
+
+nav button:focus-visible{outline-offset:1px}
+nav:has(button:focus-visible) .dock-lens{outline:2px solid var(--fg);outline-offset:1px}

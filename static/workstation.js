@@ -192,102 +192,6 @@
     refresh();
   }
 
-  function mount(nav) {
-    if (nav.querySelector(".glass-face")) return;
-    const vertical = nav.dataset.glassNav === "vertical";
-    const panel = document.createElement("span");
-    panel.className = "glass-face";
-    panel.setAttribute("aria-hidden", "true");
-    const cursor = panel.cloneNode(false);
-    cursor.className = "glass-cursor";
-    nav.prepend(panel);
-    const buttons = () => Array.from(nav.querySelectorAll("button,a"));
-    const selected = () => nav.querySelector('[aria-current="page"], [aria-pressed="true"]');
-    const controls = buttons();
-    if (!controls.length) return;
-    installRim(panel,panel,"station-glass-rim",vertical?"rail":"dock","refracts",20);
-    let drag = null, ignoreClick = false;
-
-    let slide, requestedControl=null;
-    document.addEventListener("click",event=>{
-      const target=event.target.closest?.("button,a");
-      requestedControl=event.detail>0 && nav.contains(target) && target!==selected() ? target : null;
-    },true);
-    function snap(){
-      requestedControl=null;
-      slide?.cancel();
-      slide=null;
-    }
-    document.addEventListener("keydown",snap,true);
-    window.addEventListener("stationglasschange",snap);
-    window.addEventListener("blur",snap);
-    function follow(control) {
-      if(!control || cursor.parentNode===control)return;
-      const animate=control===requestedControl && glassMotion() && cursor.animate;
-      const previous=animate && cursor.isConnected && cursor.getBoundingClientRect();
-      requestedControl=null;
-      slide?.cancel();
-      control.prepend(cursor);
-      if(!previous?.width)return;
-      const next=cursor.getBoundingClientRect();
-      if(!next.width || !next.height)return;
-      const dx=previous.left-next.left,dy=previous.top-next.top;
-      const frames=[{transformOrigin:"top left",
-        transform:"translate("+dx+"px,"+dy+"px) scale("+(previous.width/next.width)+","+(previous.height/next.height)+")",
-        easing:"cubic-bezier(.24,.72,.30,1)"}];
-      if(glassMode()==="full"){
-        // Sample the actual in-flight geometry above, so a second click
-        // starts at the visible position rather than the previous target.
-        const overshoot=v=>-Math.sign(v)*Math.min(Math.abs(v)*.04,3);
-        frames.push({offset:.76,transformOrigin:"center",
-          transform:"translate("+overshoot(dx)+"px,"+overshoot(dy)+"px) scale("+(vertical?"1.015,.974":".974,1.015")+")",
-          easing:"ease-out"});
-      }
-      frames.push({transformOrigin:"center",transform:"none"});
-      slide=cursor.animate(frames,{duration:glassMode()==="full"?238:160});
-    }
-    function position(){if(!drag || !drag.tracking)follow(selected());}
-    function nearestAt(x){
-      return controls.reduce((best,c)=>{
-        const box=c.getBoundingClientRect(), distance=Math.abs(x-box.left-box.width/2);
-        return distance<best.distance?{control:c,distance}:best;
-      },{control:null,distance:Infinity}).control;
-    }
-    nav.addEventListener("pointerdown", event => {
-      if (!event.isPrimary || event.button !== 0) return;
-      ignoreClick = false;
-      if (!vertical && event.target.closest("button"))
-        drag = {id:event.pointerId, start:event.clientX, y:event.clientY, tracking:false};
-    });
-    nav.addEventListener("pointermove", event => {
-      if (!event.isPrimary) return;
-      if (!drag || drag.id !== event.pointerId) return;
-      const dx = Math.abs(event.clientX - drag.start);
-      if (!drag.tracking && Math.abs(event.clientY-drag.y)>dx && dx<7) { drag=null; return; }
-      if (!drag.tracking && dx<7) return;
-      if (!drag.tracking) { drag.tracking=true; nav.setPointerCapture(event.pointerId); }
-      follow(nearestAt(event.clientX));
-    });
-    function release(event) {
-      if (!drag || drag.id !== event.pointerId) return;
-      const tracking = drag.tracking;
-      drag = null;
-      if (tracking && event.type === "pointerup") {
-        nearestAt(event.clientX).click();
-        ignoreClick=true;
-      }
-      position();
-    }
-    nav.addEventListener("pointerup",release);
-    nav.addEventListener("pointercancel",release);
-    nav.addEventListener("lostpointercapture",release);
-    nav.addEventListener("click",event=>{
-      if (ignoreClick && event.detail) { event.preventDefault(); event.stopImmediatePropagation(); ignoreClick=false; }
-    },true);
-    new MutationObserver(position).observe(nav,{subtree:true,attributes:true,attributeFilter:["aria-current","aria-pressed"]});
-    position();
-  }
-
   // Home lens. Keep one scene (source and resting frame) across page rebuilds.
   const lensWidth=240, lensHeight=154;
   const fullZones=[1,.97,.93,.88,.81,.71,.54], lightZones=[1,.91,.72];
@@ -449,7 +353,8 @@
     const tab=nav.querySelector("button");
     if(tab)installRim(nav,tab,"dock-rim","dock","optical-dock",17);
   }
-  window.stationGlass={mount,dockRim,lensMap,mode:glassMode,motion:glassMotion};
+  const railRim=panel=>installRim(panel,panel,"station-glass-rim","rail","refracts",20);
+  window.stationGlass={railRim,dockRim,lensMap,mode:glassMode,motion:glassMotion};
   if(typeof document!=="undefined"){
     setupMaterial();
     trackLight();
@@ -536,6 +441,49 @@
 /* Desktop workstation */
 (() => {
   'use strict';
+  function mountRail(nav) {
+    if (nav.querySelector(".glass-face")) return;
+    const panel = document.createElement("span");
+    panel.className = "glass-face";
+    panel.setAttribute("aria-hidden", "true");
+    const cursor = panel.cloneNode(false);
+    cursor.className = "glass-cursor";
+    nav.prepend(panel);
+    const selected=()=>nav.querySelector('[aria-current="page"]');
+    stationGlass.railRim(panel);
+    let slide, requestedControl=null;
+    document.addEventListener("click",event=>{
+      const target=event.target.closest?.("button,a");
+      requestedControl=event.detail>0 && nav.contains(target) && target!==selected() ? target : null;
+    },true);
+    function snap(){
+      requestedControl=null;
+      slide?.cancel();
+      slide=null;
+    }
+    document.addEventListener("keydown",snap,true);
+    window.addEventListener("stationglasschange",snap);
+    window.addEventListener("blur",snap);
+    function follow(control) {
+      if(!control || cursor.parentNode===control)return;
+      const animate=control===requestedControl && stationMotion.enabled() && cursor.animate;
+      const previous=animate && cursor.isConnected && cursor.getBoundingClientRect();
+      requestedControl=null;
+      slide?.cancel();
+      control.prepend(cursor);
+      if(!previous?.width)return;
+      const next=cursor.getBoundingClientRect();
+      if(!next.width || !next.height)return;
+      const dx=previous.left-next.left,dy=previous.top-next.top;
+      const frames=[{transformOrigin:"top left",
+        transform:"translate("+dx+"px,"+dy+"px) scale("+(previous.width/next.width)+","+(previous.height/next.height)+")"},
+        {transformOrigin:"top left",transform:"none"}];
+      slide=cursor.animate(frames,{duration:stationGlass.mode()==="full"?220:160,easing:"cubic-bezier(.23,1,.32,1)"});
+    }
+    const position=()=>follow(selected());
+    new MutationObserver(position).observe(nav,{subtree:true,attributes:true,attributeFilter:["aria-current"]});
+    position();
+  }
   const pages = {
     home:['今日','home'],calendar:['课表与实验','calendar'],study:['学习中心','book'],
     knowledge:['知识库与同步','layers'],projects:['项目中心','folder'],club:['电科协工作台','users'],diary:['今日日记','pencil']
@@ -587,8 +535,28 @@
     if (!response.ok) throw Object.assign(Error(value.error || '本机服务读取失败。'),{status:response.status});
     return value;
   }
+  let toastSerial=0;
   function toast(message, option) {
-    const notice=el('toast');
+    const notice=el('toast'),id=++toastSerial;
+    notice.inert=false;
+    function finish(){
+      if(id!==toastSerial)return;
+      clearTimeout(toastTimer);
+      notice.classList.remove('on');notice.inert=true;
+      const animations=notice.getAnimations?.()||[];
+      Promise.allSettled(animations.map(a=>a.finished)).then(()=>{
+        if(id!==toastSerial)return;
+        if(notice.hasAttribute('popover') && notice.matches(':popover-open'))notice.hidePopover();
+        notice.replaceChildren();
+      });
+    }
+    function resume(){
+      clearTimeout(toastTimer);
+      if(!notice.inert)toastTimer=setTimeout(finish,option?8000:5500);
+    }
+    notice.onpointerenter=option?e=>{if(e.pointerType==="mouse")clearTimeout(toastTimer);}:null;
+    notice.onfocusin=option?()=>clearTimeout(toastTimer):null;
+    notice.onfocusout=notice.onpointerleave=option?resume:null;
     notice.textContent=message;
     const dlg=el('dialog');
     // Popovers outside an open modal are inert. Keep the undo button in its focus scope.
@@ -599,7 +567,7 @@
       button.type='button';button.textContent=option.label;
       button.onclick=async ()=>{
         button.disabled=true;
-        try{await option.action();if(button.isConnected)notice.classList.remove('on');}
+        try{await option.action();if(button.isConnected)finish();}
         catch(error){toast(error.message)}
       };
       notice.append(button);
@@ -609,17 +577,19 @@
       notice.setAttribute('popover','manual');
       if (!notice.matches(':popover-open')) notice.showPopover();
     }
-    clearTimeout(toastTimer);
-    toastTimer=setTimeout(()=>{
-      notice.classList.remove('on');notice.replaceChildren();
-      if (notice.hasAttribute('popover') && notice.matches(':popover-open')) notice.hidePopover();
-    },option?8000:5500);
+    resume();
   }
   // Keep the original, inert DOM nodes only for the life of a reading/search drill-down.
   // This preserves selection, query ordering and scroll without adding private text to URLs.
   const trail=[];
   let origin, originOffset, originNeighbors=[], dialogFocus, lastReading, keyboard=false;
-  document.addEventListener('keydown',()=>keyboard=true,true);
+  document.addEventListener('keydown',e=>{
+    keyboard=true;
+    if(exitingCourse){
+      close();
+      if(e.key==='Escape')e.preventDefault();
+    }else stopCourseMotion();
+  },true);
   document.addEventListener('pointerdown',()=>keyboard=false,true);
   document.addEventListener('focusin',e=>{if(el('dialogBody').contains(e.target))dialogFocus=e.target;});
   const focusItem=node=>node?.isConnected && node.focus({preventScroll:true});
@@ -634,7 +604,7 @@
     const narrow=matchMedia('(max-width:620px)').matches;
     const away=narrow?'translateY('+(dlg.offsetHeight+20)+'px)':'translateX('+(dlg.offsetWidth+20)+'px)';
     const animation=dlg.animate([{transform:from||(opening?away:'none')},{transform:opening?'none':away}],
-      {duration:opening?320:180,easing:'cubic-bezier(.23,1,.32,1)',fill:'both'});
+      {duration:opening?260:200,easing:'cubic-bezier(.32,.72,0,1)',fill:'both'});
     courseMotion=animation;exitingCourse=!opening;
     animation.finished.then(()=>{
       if(courseMotion!==animation)return;
@@ -658,7 +628,10 @@
     stopCourseMotion();syncDialogMode();
   }
   wideCourse.addEventListener('change',reconcileCourseMode);
-  window.addEventListener('stationglasschange',reconcileCourseMode);
+  window.addEventListener('stationglasschange',()=>{
+    if(exitingCourse)close();
+    else if(!stationGlass.motion())stopCourseMotion();
+  });
   document.addEventListener('compositionstart',e=>{if(e.target.id==='courseMemo')composingCourse=true;});
   document.addEventListener('compositionend',()=>{
     if(composingCourse){composingCourse=false;queueMicrotask(reconcileCourseMode);}
@@ -750,11 +723,17 @@
     body.innerHTML='<h2 id="dialogTitle">'+esc(title)+'</h2>'+html;
     if(el('dialogSearch'))el('dialogSearch').hidden=!!el('commandField');
     const course=Boolean(body.querySelector('.course-detail'));
-    stopCourseMotion();
+    // A quick switch between courses keeps the current drawer and its in-flight position.
+    if(!course || !wasCourse || reversing)stopCourseMotion();
     syncDialogMode();
     if(wasOpen)focusItem(dlg.querySelector('.dialogClose'));
     if(course && (!wasCourse || reversing) && !keyboard && stationGlass.motion() && dlg.animate){
       movingCourse(dlg,true,from);
+    }else if(!wasOpen && !course && !el('commandField') && !keyboard && stationGlass.motion() && dlg.animate){
+      const entry=dlg.animate([{transform:'translateY(8px)',opacity:.78},{transform:'none',opacity:1}],
+        {duration:200,easing:'cubic-bezier(.23,1,.32,1)'});
+      courseMotion=entry;
+      entry.finished.then(()=>{if(courseMotion===entry)stopCourseMotion();},()=>{});
     }
     dlg.scrollTop=0;
   }
@@ -844,7 +823,7 @@
     for(const id of ['',...ids]){
       const b=document.createElement('button');
       b.textContent=id?(Object.hasOwn(labels,id)?labels[id]:id):'全部';
-      b.dataset.filter=id;b.onclick=()=>select(id);group.append(b);
+      b.dataset.filter=id;b.onclick=()=>stationMotion.switchGroup(group,()=>select(id));group.append(b);
     }
     main.querySelector('.v-page-title,.pj-pagehead')?.after(group);
     select(ids.includes(facets.get(key))?facets.get(key):'');
@@ -859,7 +838,7 @@
       nav.innerHTML=Object.entries(pages).map(([id,[name,symbol]])=>
         '<a title="'+name+'" aria-label="'+name+'" href="#'+id+'">'+icon(symbol)+'<span>'+labels[id]+'</span></a>'
       ).join('');
-      stationGlass.mount(nav);
+      mountRail(nav);
     }
     for(const link of nav.querySelectorAll('a')){
       const active=link.hash==='#'+key;
@@ -993,11 +972,6 @@
     }
     if(!main.contains(document.activeElement))main.focus({preventScroll:true});
     restoreList(main,pos?.mark);
-    if(!keyboard && stationGlass.motion() && main.animate){
-      main.getAnimations().forEach(animation=>animation.cancel());
-      main.animate([{opacity:.62,transform:'translateY(4px)'},{opacity:1,transform:'none'}],
-        {duration:165,easing:'cubic-bezier(.23,1,.32,1)'});
-    }
   }
   function dailyStamp(s,status=s.desktopDaily?.reviewStatus){
     const d=s.desktopDaily||{};

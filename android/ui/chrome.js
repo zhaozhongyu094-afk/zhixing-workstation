@@ -10,7 +10,23 @@ window.stationChrome = (() => {
   const dockLens=document.createElement("span");
   dockLens.className="dock-lens";
   dockLens.setAttribute("aria-hidden","true");
-  dock.prepend(dockLens);
+  // Move the opening in a clipped frosted layer with the lens. No inherited
+  // per-pointer property on the navigation tree, no mask-position animation.
+  const pane=document.createElement("span"),frost=document.createElement("span");
+  pane.className="dock-pane";pane.setAttribute("aria-hidden","true");
+  pane.append(frost);
+  // Only the lens contains light ink. Keep the foreground aligned with
+  // the actual controls; the copies have no actions or accessibility nodes.
+  const ink=document.createElement("span");
+  ink.className="dock-ink";
+  for(const button of dockTabs){
+    const item=document.createElement("span");
+    item.dataset.name=button.textContent;
+    item.append(button.querySelector("svg").cloneNode(true));
+    ink.append(item);
+  }
+  dockLens.append(ink);
+  dock.prepend(pane,dockLens);
   let drag=null,suppressDockClick=false;
   function releaseDock(event){
     if(!drag || (event?.pointerId!=null && event.pointerId!==drag.id))return;
@@ -20,14 +36,17 @@ window.stationChrome = (() => {
       event.clientY>=bounds.top && event.clientY<bounds.bottom;
     drag=null;
     if(dock.hasPointerCapture(id))dock.releasePointerCapture(id);
-    dock.querySelector(".over")?.classList.remove("over");
-    dockLens.classList.remove("tracking");
-    dockLens.style.removeProperty("transform");
-    dock.style.removeProperty("--drag-index");
     if(commit){
       const index=Math.max(0,Math.min(dockTabs.length-1,Math.round((event.clientX-grab-first)/step)));
       const target=dockTabs[index];
       if(target.getAttribute("aria-pressed")!=="true")target.click();
+    }
+    dock.querySelector(".over")?.classList.remove("over");
+    if(tracking){
+      dockLens.classList.remove("tracking");
+      dockLens.style.removeProperty("transform");
+      ink.style.removeProperty("transform");
+      frost.style.removeProperty("transform");
     }
   }
   dock.addEventListener("pointerdown",event=>{
@@ -46,13 +65,14 @@ window.stationChrome = (() => {
       if(Math.max(dx,dy)<6)return;
       if(dy>=dx){releaseDock(event);return;}
       drag.tracking=true;suppressDockClick=true;
-      if(contact?.id===drag.id){contact.valid=false;clearPress();}
+      stationMotion.cancel();
       dock.setPointerCapture(event.pointerId);
       dockLens.classList.add("tracking");
     }
     const offset=Math.max(0,Math.min(drag.step*(dockTabs.length-1),event.clientX-drag.first-drag.grab));
     dockLens.style.transform="translateX("+offset+"px)";
-    dock.style.setProperty("--drag-index",String(offset/drag.step));
+    ink.style.transform="translateX("+(-offset)+"px)";
+    frost.style.transform="translateX("+(offset-2*drag.step)+"px)";
     const index=Math.round(offset/drag.step);
     if(drag.over!==index){
       dockTabs[drag.over]?.classList.remove("over");dockTabs[index].classList.add("over");drag.over=index;
@@ -66,6 +86,7 @@ window.stationChrome = (() => {
   },true);
   document.addEventListener("pointerdown",event=>{if(!event.isPrimary)releaseDock();},{capture:true,passive:true});
   window.addEventListener("blur",()=>releaseDock());
+  document.addEventListener("visibilitychange",()=>{if(document.hidden)releaseDock();});
   window.addEventListener("resize",()=>releaseDock());
   window.addEventListener("stationglasschange",()=>{releaseDock();updateBadgeOptics();});
   const editor = "textarea,input:not([type]),input:is([type=text],[type=search],[type=email],[type=tel],[type=url],[type=password],[type=number]),[contenteditable=true]";
@@ -73,54 +94,6 @@ window.stationChrome = (() => {
   let lastTouch = -Infinity;
   let nativeIme = null, pendingEdit = false, armTimer = 0, anchor = null, restoreFrame = 0;
 
-  // Chromium can retarget a near miss to a nearby link/button and even change click coordinates.
-  // Observe the original touch, then let the browser deliver its click only for the actual control.
-  const actionSelector="button:not(:disabled),a[href],summary,[role=button],#glassPreference";
-  let contact=null;
-  const actionAt=e=>document.elementFromPoint(e.clientX,e.clientY)?.closest(actionSelector);
-  function clearPress(){
-    if(contact && contact.target)contact.target.removeAttribute("data-touch-pressed");
-  }
-  function checkContact(e){
-    if(!contact || contact.id!==e.pointerId || !contact.valid)return;
-    if(Math.hypot(e.clientX-contact.x,e.clientY-contact.y)>10 || actionAt(e)!==contact.target){
-      contact.valid=false;
-      clearPress();
-    }
-  }
-  document.addEventListener("pointerdown",e=>{
-    clearPress();
-    if(!e.isPrimary){
-      if(contact)contact.valid=false;
-      return;
-    }
-    const direct=e.pointerType==="touch" || e.pointerType==="pen";
-    root.classList.remove("keyboard-input");
-    root.classList.toggle("touch-input",direct);
-    contact=null;
-    if(!direct)return;
-    const target=e.target.closest?.(actionSelector);
-    contact={id:e.pointerId,target,x:e.clientX,y:e.clientY,valid:!!target && target===actionAt(e),ended:false};
-    if(contact.valid)target.setAttribute("data-touch-pressed","");
-  },{capture:true,passive:true});
-  document.addEventListener("pointermove",checkContact,{capture:true,passive:true});
-  document.addEventListener("pointerup",e=>{
-    if(!contact || e.pointerId!==contact.id)return;
-    checkContact(e);contact.ended=true;clearPress();
-  },{capture:true,passive:true});
-  document.addEventListener("pointercancel",e=>{
-    if(contact && contact.id===e.pointerId){contact.valid=false;clearPress();}
-  },{capture:true,passive:true});
-  document.addEventListener("contextmenu",()=>{if(contact){contact.valid=false;clearPress();}},{capture:true,passive:true});
-  document.addEventListener("click",e=>{
-    if(!contact || e.detail===0 || !(e.pointerType==="touch" || e.pointerType==="pen" || e.sourceCapabilities?.firesTouchEvents))return;
-    const target=e.target.closest?.(actionSelector),tap=contact;
-    clearPress();contact=null;
-    if(target && (!tap.ended || !tap.valid || tap.target!==target)){
-      e.preventDefault();e.stopImmediatePropagation();
-    }
-  },true);
-  window.addEventListener("blur",()=>{clearPress();contact=null;});
   function resetTravel() { lastY = window.scrollY; travel = 0; }
   function reveal() { root.classList.remove("chrome-away"); resetTravel(); }
   function closeMenu(restoreFocus = true) {
@@ -281,16 +254,22 @@ window.stationChrome = (() => {
   // Once a reader deliberately moves while typing, retain the new reading position.
   document.addEventListener("touchmove",()=>{if(root.classList.contains("editing"))anchor=null;},{passive:true});
   document.addEventListener("keydown",e=>{
-    root.classList.add("keyboard-input");root.classList.remove("touch-input");lastTouch=-Infinity;
+    lastTouch=-Infinity;
     releaseDock();
     if (e.key==="Tab") reveal();
-    if (e.key==="Escape" && closeMenu()) e.preventDefault();
+    if (e.key==="Escape" && !e.isComposing && e.keyCode!==229 && closeMenu())e.preventDefault();
   },true);
   menu.addEventListener("toggle",()=>{if (menu.open) reveal();});
   menu.addEventListener("click",e=>{if(e.target.closest("a"))setTimeout(()=>closeMenu(false),0);});
   notice.addEventListener("click",()=>{menu.open=true;reveal();menu.querySelector("summary").focus({preventScroll:true});});
   const tone=document.getElementById("tone");
   let wipe=null,nextTheme;
+  function stopWipe(){
+    wipe?.skipTransition();wipe=null;
+  }
+  window.addEventListener("stationglasschange",stopWipe);
+  document.addEventListener("keydown",stopWipe,true);
+  document.addEventListener("visibilitychange",()=>{if(document.hidden)stopWipe();});
   function setTheme(dark){
     const name=dark?"dark":"light";
     root.dataset.theme=name;
@@ -304,12 +283,14 @@ window.stationChrome = (() => {
   tone.addEventListener("pointerdown",e=>{if(document.activeElement?.matches(editor))e.preventDefault();});
   tone.onclick=e=>{
     const dark=nextTheme=!nextTheme;
-    wipe?.skipTransition();
+    stopWipe();
     if(canMoveSheet()&&e.detail&&document.startViewTransition){
       const radius=Math.hypot(Math.max(e.clientX,innerWidth-e.clientX),Math.max(e.clientY,innerHeight-e.clientY))+4;
       root.style.setProperty("--point",e.clientX+"px "+e.clientY+"px");
       root.style.setProperty("--radius",radius+"px");
-      wipe=document.startViewTransition(()=>setTheme(nextTheme));
+      const active=wipe=document.startViewTransition(()=>setTheme(nextTheme));
+      active.ready.catch(()=>{});
+      active.finished.then(()=>{if(wipe===active)wipe=null;},()=>{});
     }else setTheme(dark);
     try{localStorage.setItem("zhixing-theme",dark?"dark":"light");}catch{}
   };

@@ -1,0 +1,39 @@
+/* Keep labels still while one background or underline moves. */
+:is(.modes,.section-filters,.review-filters,.v-pills,#taskFilters){position:relative;isolation:isolate}
+:is(.modes,.section-filters,.review-filters,.v-pills,#taskFilters) button{position:relative}
+.choice-slide{
+  position:absolute;inset:0;border-radius:inherit;z-index:-1;pointer-events:none;
+  background:var(--paper);box-shadow:0 1px 3px #2017071c;transform-origin:left center
+}
+:is(.modes,#main .section-filters,#main .v-pills,#dialog #taskFilters) button[aria-pressed=true]:has(.choice-slide){
+  background:transparent;box-shadow:none
+}
+.review-filters button:has(.choice-slide)::after{visibility:hidden}
+.review-filters .choice-slide{top:auto;height:2px;border-radius:1px;box-shadow:none;background:currentColor}
+
+/* Press starts immediately. Avoid shrinking text rows, toggles and hit areas. */
+html:not(.keyboard-input) :is(button,a,summary,label)[data-touch-pressed]{opacity:.76}
+html .tt-scroll .tt-card[data-touch-pressed]{outline:2px solid var(--zx-text);outline-offset:-2px}
+html [data-touch-pressed]:is(.inline-link,.record-link,.v-link){text-underline-offset:2px;text-decoration:underline}
+@media(prefers-reduced-motion:no-preference){
+  html[data-glass-motion=on]:not(.keyboard-input) :is(
+    .glass-action,.utilities button,.chrome-more>summary,#chrome-back,.diary-button,.review-actions button,
+    .tool,.base-button,.dialogClose,.v-button,.pj-btn,#quick,.hero-record,.today-hero,.review-shortcut
+  ):not(:disabled){
+    transition:scale 150ms var(--ease-out)
+  }
+  html[data-glass-motion=on]:not(.keyboard-input) :is(
+    .glass-action,.utilities button,.chrome-more>summary,#chrome-back,.diary-button,.review-actions button,
+    .tool,.base-button,.dialogClose,.v-button,.pj-btn,#quick,.hero-record,.today-hero,.review-shortcut
+  )[data-touch-pressed]{scale:var(--press-scale,.97);transition-duration:100ms}
+  :is(.hero-record,.today-hero,.review-shortcut){--press-scale:.987}
+  html[data-glass-motion=on]:not(.keyboard-input) nav button svg{transition:transform 150ms var(--ease-out)}
+  html[data-glass-motion=on]:not(.keyboard-input) nav button[data-touch-pressed] svg{transform:scale(.94)}
+}
+html.keyboard-input :is(#toast,button,a,summary){transition:none;scale:none}
+@media(forced-colors:active){
+  html [data-touch-pressed]{outline:2px solid Highlight;outline-offset:-3px}
+}
+@media(pointer:coarse){
+  :is(.diary-page label,.diary-page input[type=date],.diary-button,.diary-page button,.review-link,.base-button,.v-button,.pj-btn){min-height:44px}
+}

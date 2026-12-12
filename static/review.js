@@ -81,7 +81,13 @@ window.stationReview=(()=>{
         const controls=add(host,"div","review-filters");
         controls.setAttribute("role","group");controls.setAttribute("aria-label","复习状态");
         for(const [id,name,n] of tabs){
-          const b=button(controls,"",name+" "+n,()=>{filter=id;paint("filter");});
+          const b=button(controls,"",name+" "+n,()=>{
+            if(filter===id)return;
+            stationMotion.switchGroup(controls,()=>{
+              filter=id;paint("filter");
+              return host.querySelector(".review-filters");
+            });
+          });
           b.setAttribute("aria-pressed",String(id===filter));
         }
       }

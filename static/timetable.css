@@ -26,4 +26,4 @@
 .tt-table .tt-today{background:var(--zx-text);color:var(--zx-sheet);box-shadow:none}
 .tt-scroll .tt-card{--text:var(--zx-text);--fill:var(--zx-hot);--stripe:var(--zx-sub)}
 .tt-scroll .tt-card:is(.tt-c1,.tt-c3,.tt-c5){--fill:var(--zx-shade);--stripe:var(--zx-text)}
-.tt-scroll .tt-card:hover{outline:1px solid var(--zx-sub);outline-offset:-2px}
+@media(hover:hover) and (pointer:fine){.tt-scroll .tt-card:hover{outline:1px solid var(--zx-sub);outline-offset:-2px}}

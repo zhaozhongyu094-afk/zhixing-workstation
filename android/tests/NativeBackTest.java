@@ -14,6 +14,23 @@ import static org.junit.Assert.*;
 
 @RunWith(RobolectricTestRunner.class) @Config(sdk={34,36},manifest=Config.NONE)
 public class NativeBackTest {
+    @Test public void nativeControlsKeepHeightAndIndicatePressedAndDisabledStates(){
+        MainActivity activity=Robolectric.buildActivity(MainActivity.class).get();
+        android.widget.Button b=ReflectionHelpers.callInstanceMethod(activity,"button",
+            ReflectionHelpers.ClassParameter.from(String.class,"测试"));
+        int height=Math.round(activity.getResources().getDisplayMetrics().density*48);
+        assertTrue(b.getMinHeight()>=height && b.getMinimumHeight()>=height);
+        android.graphics.drawable.Drawable bg=b.getBackground();
+        android.graphics.drawable.Drawable idle=bg.getCurrent();
+        b.setPressed(true);
+        assertNotSame(idle,bg.getCurrent());
+        b.setPressed(false);
+        assertSame(idle,bg.getCurrent());
+        int text=b.getCurrentTextColor();
+        b.setEnabled(false);
+        assertNotSame(idle,bg.getCurrent());
+        assertNotEquals(text,b.getCurrentTextColor());
+    }
     @Test public void imeThenLayerThenDraftConfirmationBeforeExit(){
         MainActivity activity=Robolectric.buildActivity(MainActivity.class).get();
         final String[] reply={"\"layer\""};
@@ -36,6 +53,8 @@ public class NativeBackTest {
         ReflectionHelpers.callInstanceMethod(activity,"handleBack");
         AlertDialog dialog=ShadowAlertDialog.getLatestAlertDialog();
         assertTrue(dialog.isShowing());
+        assertTrue(dialog.getButton(DialogInterface.BUTTON_NEGATIVE).getMinHeight()>=
+            Math.round(48*activity.getResources().getDisplayMetrics().density));
         dialog.getButton(DialogInterface.BUTTON_NEGATIVE).performClick();
         Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
         assertFalse(activity.isFinishing());

@@ -12,7 +12,8 @@ test('global search guards composition, stale queries, nested reading and readon
   p.setDefaultTimeout(3500);
   const errors=[],queries=[],posts=[],root=path.resolve(__dirname,'static');
   p.on('pageerror',e=>errors.push(e.message));
-  let readonly=false;
+  let readonly=false,finishFirstRead,rejectFirstRead=true;
+  const firstRead=new Promise(resolve=>finishFirstRead=resolve);
   const bodies=new Map(),unreadable=new Set();
   const today='2026-12-11';
   const docs=Array.from({length:19},(_,i)=>({path:'wiki/'+i+'/练习.md',title:'练习',updated:today}));
@@ -28,7 +29,11 @@ test('global search guards composition, stale queries, nested reading and readon
     const api=url.pathname,reply=json=>r.fulfill({json});
     if(r.request().method()==='POST')posts.push(api);
     if(api==='/api/software-update')return reply({ready:false});
-    if(api==='/api/state')return reply(data);
+    if(api==='/api/state'){
+      await firstRead;
+      if(rejectFirstRead){rejectFirstRead=false;return r.fulfill({status:503,json:{error:'合成读取失败'}});}
+      return reply(data);
+    }
     if(api==='/api/wiki-search'){
       const q=url.searchParams.get('q');queries.push(q);
       if(q==='旧请求'){await new Promise(resolve=>setTimeout(resolve,480));return reply([docs[2].path]);}
@@ -46,7 +51,20 @@ test('global search guards composition, stale queries, nested reading and readon
     return r.fulfill({path:file});
   });
   await p.clock.setFixedTime(new Date(data.checked));
-  await p.goto(origin);await p.waitForSelector('.today-hero');
+  await p.goto(origin);
+  await p.keyboard.press('Control+k');
+  const starting=p.locator('#commandField');
+  await starting.fill('电路实验');
+  assert.equal(await p.locator('#commandList button').count(),0);
+  finishFirstRead();
+  await p.getByText('重新读取本机资料',{exact:true}).click();
+  await p.waitForSelector('.today-hero');
+  await p.waitForSelector('#commandList [data-cmd]');
+  assert.equal(await starting.inputValue(),'电路实验');
+  await p.waitForFunction(()=>document.getElementById('commandInfo').textContent==='');
+  assert.deepEqual(queries,['电路实验']);
+  queries.length=0;
+  await p.keyboard.press('Escape');
   await p.click('#theme');await p.waitForFunction(()=>document.documentElement.dataset.theme==='dark');
   await p.waitForTimeout(330);await p.reload();
   assert.equal(await p.locator('html').getAttribute('data-theme'),'dark');

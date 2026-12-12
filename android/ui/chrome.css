@@ -308,3 +308,16 @@ html[data-glass=full] nav::after{
 
 .next-class{display:grid;gap:3px;text-align:left;width:100%;margin-top:10px;padding:13px 16px;border:1px solid var(--edge);border-radius:16px;background:var(--paper)}
 .next-class small{font-variant-numeric:tabular-nums}
+
+.resume-reading{
+ display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;
+ width:100%;margin-top:18px;padding:14px 16px;text-align:left;
+ background:var(--paper);border:1px solid var(--edge);border-radius:18px
+}
+.resume-reading small,.resume-reading strong{grid-column:1}
+.resume-reading::after{content:"›";grid-area:1/2/3/3;align-self:center;font-size:1.45rem;color:var(--mid)}
+#position-info:not(:empty){
+ position:fixed;z-index:6;bottom:calc(96px + env(safe-area-inset-bottom));left:50%;translate:-50% 0;
+ width:max-content;max-width:90%;padding:10px 16px;text-align:center;pointer-events:none;
+ background:var(--fg);color:var(--paper);border-radius:22px;font-size:.9rem
+}

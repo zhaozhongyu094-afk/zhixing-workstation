@@ -869,6 +869,8 @@
       window.Views.refreshSearch();
       return;
     }
+    const mark=same && !el('dialog').open && ['home','knowledge','projects','club','study'].includes(key)
+      ? stationPosition.capture(main,64) : null;
     const oldControl=same && main.contains(focused) ? focused.closest('[data-view-action],[data-act],[data-filter]') : null;
     const opened=same ? new Set([...main.querySelectorAll('details[open]>summary')].map(s=>s.textContent)) : new Set();
     const scroll=same?main.querySelector('.tt-scroll')?.scrollLeft:0;
@@ -881,6 +883,7 @@
       if(opened.has(summary.textContent))summary.parentElement.open=true;
     }
     if(scroll && main.querySelector('.tt-scroll'))main.querySelector('.tt-scroll').scrollLeft=scroll;
+    if(mark)restoreList(main,mark);
     if(oldControl){
       const attrs=oldControl.getAttributeNames().filter(k=>k.startsWith('data-'));
       const selector=attrs.map(k=>'['+k+'="'+CSS.escape(oldControl.getAttribute(k))+'"]').join('');
@@ -909,12 +912,14 @@
     if(el('dialog').open)el('dialogBack').hidden=trail.length===0;
     el('commandField')?.dispatchEvent(new Event('catalogchange'));
   }
+  let loadFailed=false;
   async function reload(force=false) {
     const serial=++reloadSerial;
     const next=await api(force?'/api/refresh':'/api/state',force?{}:undefined);
     if (serial===reloadSerial) {
       // Use the desktop projection for every screen. The publisher consumes its own snapshot.
       state=next.desktopDaily ? {...next,projects:next.desktopDaily.projects,activities:next.desktopDaily.activities} : next;
+      loadFailed=false;
       inbox.observe(state);
       await reconcileCatalog();
       window.Views?.refreshCourse?.(state);
@@ -962,11 +967,14 @@
       :'<a class="base-button" href="/api/import-original?id='+encodeURIComponent(id)+'" target="_blank" rel="noopener">查看导入原文</a>';
     modal(ref.label,'<dl class="sourceInfo"><dt>核对状态</dt><dd>'+esc(ref.status)+'</dd><dt>核对日期</dt><dd>'+esc(ref.reviewed)+'</dd><dt>位置</dt><dd>'+esc(ref.locator)+'</dd>'+(ref.path?'<dt>原始文件</dt><dd><code>'+esc(ref.path)+'</code></dd>':'')+'</dl>'+action);
   }
+  function restoreList(main,mark){
+    stationPosition.restore(main,mark,row=>toast(row?'原条目已变化，已定位到相邻条目。':'原条目已移出当前列表。'));
+  }
   const positions=new Map();
   if('scrollRestoration' in history)history.scrollRestoration='manual';
   function navigate() {
     const main=el('main'),key=page(),previous=main.dataset.page;
-    if(previous)positions.set(previous,{y:window.scrollY,x:main.querySelector('.tt-scroll')?.scrollLeft||0,
+    if(previous)positions.set(previous,{mark:stationPosition.capture(main,64),x:main.querySelector('.tt-scroll')?.scrollLeft||0,
       open:[...main.querySelectorAll('details[open]>summary')].map(x=>x.textContent)});
     document.body.classList.remove('nav-open');el('menu').setAttribute('aria-expanded','false');
     close();render();
@@ -976,7 +984,7 @@
       const table=main.querySelector('.tt-scroll');if(table)table.scrollLeft=pos.x;
     }
     if(!main.contains(document.activeElement))main.focus({preventScroll:true});
-    window.scrollTo(0,pos?.y||0);
+    restoreList(main,pos?.mark);
     if(!keyboard && stationGlass.motion() && main.animate){
       main.getAnimations().forEach(animation=>animation.cancel());
       main.animate([{opacity:.62,transform:'translateY(4px)'},{opacity:1,transform:'none'}],
@@ -1005,7 +1013,7 @@
       '<small>本机来源暂不可用'+(title?' · '+esc(title):'')+'</small>';
     return '<div class="daily-source">'+(w?.updatedOn?'<small>依据更新于 '+esc(w.updatedOn)+'</small>':'')+link+'</div>';
   }
-  window.Work={esc,icon,dailyStamp,dailySource,modal,modalRequest,close,back,doc,source,go,render,api,reload,toast,inbox,state:()=>state,readingPath:()=>lastReading?.path,project:id=>window.Projects.open(id)};
+  window.Work={loadFailed:()=>loadFailed,esc,icon,dailyStamp,dailySource,modal,modalRequest,close,back,doc,source,go,render,api,reload,toast,inbox,state:()=>state,readingPath:()=>lastReading?.path,project:id=>window.Projects.open(id)};
   let deviceRequest=0;
   function deviceShell(body){
     return '<div class="device-settings"><p class="device-guide">在手机「设备」中申请授权，再在此核对两端的验证码。</p>'+body+
@@ -1147,7 +1155,11 @@
     dlg.addEventListener('click',e=>{if(e.target===dlg){const r=dlg.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dismissCourse();}});
     window.addEventListener('hashchange',navigate);
     render();
-    try{await reload();}catch(err){el('main').innerHTML='<p>暂时无法读取工作站。'+esc(err.message)+' 请在侧栏选择刷新数据。</p>';}
+    try{await reload();}catch(err){
+      el('main').innerHTML='<p>暂时无法读取工作站。'+esc(err.message)+' 请在侧栏选择刷新数据。</p>';
+      loadFailed=true;
+      el('commandField')?.dispatchEvent(new Event('catalogerror'));
+    }
     document.addEventListener('visibilitychange',()=>{
       if(!document.hidden&&!el('dialog').open&&state&&Date.now()-Date.parse(state.checked)>120000) reload().catch(err=>toast(err.message));
     });

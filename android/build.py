@@ -69,7 +69,7 @@ def main():
             if html.count(tag) != 1 or not boundary or not desktop.strip():
                 raise ValueError(f"Missing workstation material boundary in {ext}")
             html = html.replace(tag, f"<{element}>{material}</{element}>")
-        for name, element in (("agenda.js","script"),("timetable.js","script"),("timetable.css","style"),("reader-vendor/markdown-it.min.js","script"),
+        for name, element in (("agenda.js","script"),("position.js","script"),("timetable.js","script"),("timetable.css","style"),("reader-vendor/markdown-it.min.js","script"),
                              ("reader-vendor/temml.min.js","script"),("reader-vendor/temml.css","style"),
                              ("diary.js","script"),("diary.css","style"),("notereader.css","style"),("notereader.js","script")):
             tag = f"<!-- shared:{name} -->"
@@ -84,7 +84,8 @@ def main():
         licenses=assets/"licenses";licenses.mkdir(exist_ok=True)
         for notice in (ROOT/"static/reader-vendor").glob("*LICENSE*.txt"):
             shutil.copy2(notice,licenses/notice.name)
-        for name, tag in (("chrome.css","<!-- phone:chrome.css -->"),("chrome.js","/* phone:chrome.js */")):
+        for name in ("chrome.css", "navigation.js", "home.js", "chrome.js"):
+            tag = f"<!-- phone:{name} -->" if name.endswith(".css") else f"/* phone:{name} */"
             if html.count(tag)!=1:raise ValueError(f"Missing Android UI asset {name}")
             material=(HERE/"ui"/name).read_text(encoding="utf8")
             html=html.replace(tag,f"<style>{material}</style>" if name.endswith(".css") else material)

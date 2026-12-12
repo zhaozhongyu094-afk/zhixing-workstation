@@ -390,7 +390,9 @@ with sync_playwright() as api:
  page.get_by_text('设为今日重点',exact=True).tap()
  page.evaluate("stationOpenTarget('focus','')");assert page.locator('#focus-clock').is_visible()
  assert not page.locator('#notebook').count()
- tab('记录');assert field.input_value()=='准备下一次实验' and page.get_by_label('可选截止日期').input_value()=='2026-12-03'
+ tab('今日');tab('记录');assert page.locator('#focus-clock').is_visible()
+ page.get_by_role('button',name='笔记',exact=True).tap()
+ assert field.input_value()=='准备下一次实验' and page.get_by_label('可选截止日期').input_value()=='2026-12-03'
  page.get_by_role('button',name='保存',exact=True).tap();assert field.input_value()==''
  tab('今日');assert '准备下一次实验' in page.locator('.priority-choice').inner_text()
  page.reload();page.evaluate('s=>showData(s)',json.dumps(dict(snapshot,captured='2026-12-01')))

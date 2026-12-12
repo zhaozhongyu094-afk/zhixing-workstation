@@ -181,8 +181,25 @@ async function check(page,html){
   await page.evaluate(()=>stationOpenTarget("activities","notice"));
   assert.equal(await page.locator("#sheetTitle").textContent(),"协会通知");
 
-  // Simulate full-text-only matches, restore the ninth reader and its visible section after a revision.
+  // Return to an item after an insertion above it, then remove the anchor itself.
   await esc();
+  await page.evaluate(()=>{window.scrollTo(0,0);stationChrome.resetTravel();});
+  const listAnchor=page.locator('[data-record-id="tasks/t15"]').first();
+  await listAnchor.evaluate(el=>{window.scrollBy(0,el.getBoundingClientRect().top-74);stationChrome.resetTravel();});
+  const position=await listAnchor.evaluate(el=>el.getBoundingClientRect().top);
+  const selectTab=index=>page.evaluate(i=>document.querySelectorAll("nav button")[i].click(),index);
+  await selectTab(0);
+  await page.evaluate(s=>showData(JSON.stringify({...s,tasks:[{id:"extra",title:"新插入"},...s.tasks],features:{workspace:true}})),packet);
+  await selectTab(3);
+  assert.ok(Math.abs(await listAnchor.evaluate(el=>el.getBoundingClientRect().top)-position)<2);
+  const before=await page.evaluate(()=>stationPosition.capture(main,68));
+  const removed=before.keys[0].slice("record/tasks/".length);
+  await page.evaluate(([s,removed])=>showData(JSON.stringify({...s,tasks:s.tasks.filter(t=>t.id!==removed),features:{workspace:true}})),[packet,removed]);
+  assert.match(await page.locator("#position-info").innerText(),/相邻条目/);
+  assert.ok(Math.abs(await page.locator('[data-record-id="'+before.keys[1].slice(7)+'"]').evaluate(e=>e.getBoundingClientRect().top)-before.top)<2);
+  await page.evaluate(()=>{window.scrollTo(0,0);stationChrome.resetTravel();});
+
+  // Simulate full-text-only matches, restore the ninth reader and its visible section after a revision.
   await page.evaluate(()=>{
     window.testDocs=Array.from({length:12},(_,i)=>({path:"wiki/目录/资料"+i+".md",title:"资料"+i,summary:""}));
     window.wikiUpdates=false;window.queries=[];
@@ -209,11 +226,23 @@ async function check(page,html){
   assert.equal(await input.inputValue(),"正文词");assert.ok(await ninth.evaluate(el=>document.activeElement===el));
   await esc();assert.equal(await page.locator("#lookup").evaluate(el=>el===document.activeElement),true);
   await tap("#lookup");await input.fill("资料8");await ninth.tap();
+  // Revisiting an article after changes above the viewport recovers the section, not the old pixel.
+  await inner.evaluate(e=>e.scrollIntoView({block:"center"}));
+  const savedTop=await inner.evaluate(e=>e.getBoundingClientRect().top);
+  await page.evaluate(()=>document.querySelectorAll("nav button")[0].click());
+  assert.match(await page.locator(".resume-reading").innerText(),/资料8/);
+  await page.evaluate(()=>{wikiUpdates=false;onWikiSynced();});
+  await page.locator(".resume-reading").tap();
+  assert.ok(await inner.evaluate((el,y)=>Math.abs(el.getBoundingClientRect().top-y)<3,savedTop));
+  await page.locator("#chrome-back").tap();
+  assert.equal(await page.locator("nav button[aria-pressed=true]").textContent(),"今日");
+  await page.locator(".resume-reading").tap();
   // Access changes close stale details and suppress restricted hits without losing private local work.
   await page.evaluate(()=>showSyncInfo(0,"",false,"revoked"));
   assert.equal(await page.locator("#itemSheet").isVisible(),false);
   assert.ok(!(await page.locator("main").innerText()).includes("协会通知"));
   assert.equal(await page.locator("main").getByText("资料8",{exact:true}).count(),0);
+  await tabs.nth(0).tap();assert.equal(await page.locator(".resume-reading").count(),0);
   await tap("#lookup");await input.fill("正文词");
   assert.equal(await page.locator("#itemSheet .find-results button").count(),0);
   await input.fill("合成实验");
@@ -272,6 +301,11 @@ async function check(page,html){
   const draft=page.getByLabel("新增补记");await draft.fill("日记草稿");
   await page.evaluate(()=>showSyncInfo(0,"",false,"active"));
   assert.equal(await draft.inputValue(),"日记草稿");
+  await draft.blur();
+  await tabs.nth(0).tap();await tabs.nth(4).tap();
+  assert.equal(await draft.inputValue(),"日记草稿");
+  await tabs.nth(0).tap();await page.getByLabel("写随手记").tap();
+  assert.equal(await page.getByLabel("随手记内容").inputValue(),"尚未完成");
 
   for (const width of [320,355,390,420,600,790]){
     await page.setViewportSize({width,height:780});

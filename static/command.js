@@ -81,14 +81,15 @@
     ['docs','知识库','file',r=>r.path]
   ];
   function search(){
-    if(!w.state()){w.toast('正在读取本机资料，请稍后重试。');return;}
     if(el('commandField')){el('commandField').focus();return;}
     w.modal('全局搜索','<input type="search" id="commandField" maxlength="500" autocomplete="off" aria-label="搜索本机资料" aria-controls="commandList" aria-autocomplete="list" role="combobox" aria-expanded="true" placeholder="搜索课程、资料或事项">'+
       '<p id="commandInfo" role="status"></p><div id="commandList" role="listbox" aria-label="匹配结果"></div>',{push:true});
     const field=el('commandField'),list=el('commandList'),info=el('commandInfo');
+    let initialError=!w.state() && w.loadFailed();
     let items=[],index=0,term='',serial=0,timer,composing=false,chosen='',lookup=null,more=new Set(),locked=false;
     function candidates(paths=null,notes=[]){
       const state=w.state(),out=[];
+      if(!state)return out;
       if(!term){
         const pages=[['calendar','查看课表','calendar'],['study','进入学习中心','book'],['knowledge','浏览知识库','layers']];
         if(!preview)pages.unshift(['quick','写随手记','pencil'],['manage','管理待办','check']);
@@ -144,10 +145,12 @@
         if(shown.length<all.length)html+=result({type:'expand',id:group,title:'显示全部 '+all.length+' 项',glyph:'list'});
         html+='</div>';
       }
+      if(initialError&&!w.state())html=result({type:'reload',title:'重新读取本机资料',glyph:'refresh'});
       if(!html&&lookup?.complete)html=result({type:'clear',title:'清空搜索',glyph:'back'});
       if(lookup?.error)html+=result({type:'retry',title:'重新查找未载入的资料',glyph:'refresh'});
       list.innerHTML=html;
-      info.textContent=lookup?.error?'部分本机资料暂不可用。':!term?'':!lookup?.complete?'正在检索本机内容…':!groups.size?'未找到匹配内容。':'';
+      if(!w.state())info.textContent=initialError?'暂时无法读取本机资料。':'正在读取本机资料…';
+      else info.textContent=lookup?.error?'部分本机资料暂不可用。':!term?'':!lookup?.complete?'正在检索本机内容…':!groups.size?'未找到匹配内容。':'';
       const same=items.findIndex(x=>chosen&&ident(x)===chosen);
       if(chosen&&same<0&&items.length&&lookup?.complete)info.textContent='原条目已变化，请重新选择。';
       select(same>=0?same:Math.min(index,Math.max(0,items.length-1)),false);
@@ -160,7 +163,7 @@
       const query=field.value.trim();term=lower(query);
       if(!retry){chosen='';index=0;list.scrollTop=0;more.clear();lookup=null;}
       paint();
-      if(!term)return;
+      if(!term||!w.state())return;
       timer=setTimeout(async()=>{
         if(!field.isConnected||serial!==request)return;
         const [docs,shared]=await Promise.allSettled([
@@ -178,6 +181,12 @@
       const s=w.state();
       if(r.type==='expand'){more.add(r.id);const pos=index;paint();select(pos,true);field.focus();return;}
       if(r.type==='clear'){field.value='';load();field.focus();return;}
+      if(r.type==='reload'){
+        initialError=false;chosen='';index=0;paint();
+        try{await w.reload();}
+        catch{if(field.isConnected){initialError=true;paint();}}
+        return;
+      }
       if(r.type==='retry'){load(true);field.focus();return;}
       const runSerial=serial;locked=true;chosen=ident(r);
       try{
@@ -211,6 +220,7 @@
       if(field.isConnected)field.focus({preventScroll:true});
     });
     field.addEventListener('catalogchange',refreshResults);
+    field.addEventListener('catalogerror',()=>{initialError=true;paint();});
     field.addEventListener('compositionstart',()=>{composing=true;clearTimeout(timer);serial++;});
     field.addEventListener('compositionend',()=>{composing=false;load();});
     field.addEventListener('input',e=>{if(!composing&&!e.isComposing)load();});

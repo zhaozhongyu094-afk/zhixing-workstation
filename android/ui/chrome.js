@@ -312,5 +312,5 @@ window.stationChrome = (() => {
     try{localStorage.setItem("zhixing-theme",dark?"dark":"light");}catch{}
   };
   document.getElementById("lookup").onclick=()=>lookupAll();
-  return {page,sheetState,nativeState,closeMenu};
+  return {page,sheetState,nativeState,closeMenu,resetTravel};
 })();

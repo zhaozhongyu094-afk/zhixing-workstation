@@ -400,7 +400,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(200,row[0].encode("utf8"),"text/plain; charset=utf-8")
         static = {"/":"index.html"}
         static.update({"/"+name:name for name in ("workstation.css","workstation.js","mark.svg",
-                                                  "today.css","warm.css","command.js","agenda.js",
+                                                  "today.css","warm.css","command.js","agenda.js","position.js",
                                                   "views.js","views.css","projects.js","projects.css","zglass.css","timetable.js","timetable.css","notereader.js","notereader.css",
                                                   "diary.js","diary.css","reader-vendor/markdown-it.min.js","reader-vendor/temml.min.js",
                                                   "reader-vendor/temml.css","reader-vendor/Temml.woff2")})

@@ -30,7 +30,7 @@ window.stationAgenda=(()=>{
     let result=member && {item:member,domain:"activities",day:member.date,time:member.time};
     for(const [domain,items] of [["notes",local],["tasks",snapshot?.tasks||[]]]){
       for(const item of items){
-        if(item.done || !item.due || item.due<day || result && result.day<=item.due)continue;
+        if(item.done || !item.due || item.due<day || (result && result.day<=item.due))continue;
         result={item,domain,day:item.due};
       }
     }

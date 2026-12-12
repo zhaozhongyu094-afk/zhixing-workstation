@@ -15,7 +15,7 @@ function sourcePage() {
       wrap(ext, read("static/workstation." + ext).split("/* Desktop workstation */")[0]))
     .replace(/<!-- shared:([\w./-]+\.(css|js)) -->/g, (_, file, ext) => wrap(ext, read("static/" + file)))
     .replace("<!-- phone:chrome.css -->", () => wrap("css", read("android/ui/chrome.css")))
-    .replace("/* phone:chrome.js */", () => read("android/ui/chrome.js"));
+    .replace(/\/\* phone:([\w-]+\.js) \*\//g, (_, file) => read("android/ui/" + file));
 }
 
 async function check() {

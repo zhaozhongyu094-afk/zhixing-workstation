@@ -214,11 +214,27 @@ class PlanningTests(unittest.TestCase):
                                 for title in ("串联谐振电路","并联谐振电路")])
         self.assertNotIn("eventIndex",weekly("电路 · 谐振"))
 
+    def test_course_link_is_scoped_to_visible_academic_events(self):
+        state=synthetic_state()
+        state["events"][0]["id"]="session-ok"
+        state["events"][1]["id"]="session-private"
+        grants={"study":{"study:one"}}
+        for ident in ("session-ok","session-private","missing"):
+            state["plan"]["items"]=[dict(id="study:one",title="例题",origin="study",
+                                        eventId=ident,sourceRef="a"*64)]
+            phone=mobile_sync.phone_data(state,grants)
+            for result in (phone,relay_sync.cloud_snapshot(phone,grants)):
+                card=result["plan"]["weekly"][0]
+                self.assertEqual(card.get("eventId"),ident if ident=="session-ok" else None)
+            self.assertFalse(relay_sync.cloud_snapshot(phone,{})["plan"]["weekly"])
+            phone["events"]=[]
+            self.assertNotIn("eventId",relay_sync.cloud_snapshot(phone,grants)["plan"]["weekly"][0])
+
     def test_finals_permissions_and_legacy_mirror(self):
         state=synthetic_state()
         state["plan"]["finals"]=[dict(origin="finals",id="c",term="2026-2027-1",title="测试课程",action="闭卷复做",
                                       scope=["受控范围"],examDate=None,reviewDate="2026-12-01",reviewed=True,
-                                      source="wiki/PRIVATE.md",templateUrl="https://private.invalid")]
+                                      source="wiki/PRIVATE.md",sourceRef="b"*64,detailSourceRef="wiki/PRIVATE.md",templateUrl="https://private.invalid")]
         grants={"finals":{"2026-2027-1/c"}}
         denied=mobile_sync.phone_data(state,{})
         self.assertFalse(denied["plan"]["finals"])
@@ -228,6 +244,9 @@ class PlanningTests(unittest.TestCase):
             plan=p["plan"]
             self.assertEqual(plan["finals"][0]["id"],"c")
             self.assertEqual(plan["finals"][0]["scope"],["受控范围"])
+            self.assertEqual(plan["finals"][0]["sourceRef"],"b"*64)
+            self.assertNotIn("detailSourceRef",plan["finals"][0])
+            self.assertNotIn("wiki/PRIVATE.md",str(plan))
             self.assertEqual(sum(r["title"]=="期末 · 测试课程" for r in plan["items"]),1)
             self.assertNotIn("期末 ·",str(plan["weekly"]))
             self.assertFalse({"templateUrl","reviewed","source"} & plan["finals"][0].keys())

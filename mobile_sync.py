@@ -26,7 +26,7 @@ def phone_data(state, grants=None):
         row["transfers"] = [select_fields(t, "first second minutes origin destination") for t in event.get("transfers", [])]
         events.append(row)
     return dict(version=1, captured=now(), semester=state["semester"], fromDate=state["fromDate"],
-                events=events, changes=state.get("changes",[]), cloudChanges=state.get("cloudChanges",[]), periodTimes=state["periodTimes"], plan=plan_for_android(state.get("plan",{}),grants),
+                events=events, changes=state.get("changes",[]), cloudChanges=state.get("cloudChanges",[]), periodTimes=state["periodTimes"], plan=plan_for_android(state.get("plan",{}),grants,events),
                 wikiCatalog=phone_catalog(state.get("docs",[])),
                 tasks=[select_fields(t, "id revision cloudRevision title due done") for t in state.get("tasks", [])],
                 projects=relay_sync.project_fields(projects,grants),

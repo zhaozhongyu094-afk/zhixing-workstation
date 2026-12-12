@@ -73,7 +73,7 @@ def study_permissions():
         return {}
 
 
-def plan_fields(plan, grants=None):
+def plan_fields(plan, grants=None, event_ids=()):
     grants=study_permissions() if grants is None else grants
     def allowed(group, key):
         return bool(key) and (group in grants.get("allGroups",()) or key in grants.get(group,()))
@@ -91,6 +91,9 @@ def plan_fields(plan, grants=None):
             ref = row.get("sourceRef")
             if isinstance(ref,str) and re.fullmatch("[a-f0-9]{64}",ref):
                 entry["sourceRef"] = ref
+                event = row.get("eventId")
+                if isinstance(event,str) and event and event in event_ids:
+                    entry["eventId"] = event
             return entry
         return portable(row,fields)
     weekly=plan.get("weekly",plan.get("items",[]))
@@ -114,6 +117,10 @@ def plan_fields(plan, grants=None):
         for key in ("examDate","examTime","examEnd","reviewDate","place"):
             if key not in entry:
                 entry[key]=None
+        for name in ("sourceRef", "detailSourceRef"):
+            ref = row.get(name)
+            if isinstance(ref,str) and re.fullmatch("[a-f0-9]{64}",ref):
+                entry[name] = ref
         entry.update(origin="finals",scope=[v[:600] for v in row.get("scope",[]) if isinstance(v,str)][:20],
                      sourceLabel="Wiki 期末复习")
         entry["reason"]=" · ".join(v for v in (
@@ -142,8 +149,9 @@ def plan_fields(plan, grants=None):
                 finals=public_finals,**cloud_fields(plan,"fromDay throughDay"),**metadata)
 
 
-def plan_for_android(plan, grants=None):
-    result=plan_fields(plan,grants)
+def plan_for_android(plan, grants=None, events=()):
+    event_ids = {e["id"] for e in events if e.get("id") and e.get("kind") in ACADEMIC_KINDS}
+    result=plan_fields(plan,grants,event_ids)
     result["weekly"]=result["items"]
     # Older readers only consume items. Keep the grant identity across a legacy re-import.
     result["items"]=result["weekly"]+[dict(cloud_fields(row,"origin id term action reason sourceLabel"),
@@ -248,7 +256,7 @@ def cloud_snapshot(phone, grants=None):
                      if row.get("kind") in ACADEMIC_KINDS],
         tasks=[published_row(row, "id revision title due done") for row in phone.get("tasks", [])],
         projects=project_fields(phone["projects"],grants),
-        plan=plan_for_android(plan,grants),
+        plan=plan_for_android(plan,grants,events),
         wikiCatalog=catalog,
         activities=association_fields(phone.get("activities",[]),grants),
         wikiChanges=wiki_changes(phone,grants),

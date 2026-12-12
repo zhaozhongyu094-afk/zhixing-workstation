@@ -86,6 +86,8 @@ def suggestions(state, clock="00:00", daily=None):
         if match:
             i,e=match
             used.add(i)
+            if e.get("id"):
+                weekly["eventId"] = e["id"]
             weekly.update(eventIndex=i,reason=f'对应课表 · {e["date"]} {e["start"]} · {e["title"]}')
         items.append(weekly)
         goals.append(dict(card,action=row["doneWhen"]))

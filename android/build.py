@@ -114,6 +114,12 @@ def main():
         shutil.copyfile(tmp/"signed.apk",stage)
         os.replace(stage,OUT)
     print(OUT)
+    # Custom destinations are used for private QA and do not trigger distribution.
+    if not stage_ca and "ZHIXING_APK_OUT" not in os.environ:
+        import sys
+        sys.path.insert(0,str(ROOT))
+        from android_release import after_build
+        after_build(OUT)
 
 
 if __name__ == "__main__":

@@ -20,10 +20,12 @@ def publish(exe,apk,channel=updates.CHANNEL,build=updates.BUILD,version=updates.
     java=Path(os.environ["JAVA_HOME"])/"bin/java.exe" if os.getenv("JAVA_HOME") else "java"
     with tempfile.TemporaryDirectory() as tmp:
         staged=Path(tmp)/"package.apk";shutil.copyfile(apk,staged)
+        verified_digest=hashlib.sha256(staged.read_bytes()).hexdigest()
         details=subprocess.check_output([sdk/"aapt.exe","dump","badging",staged]).splitlines()[0].decode("utf8")
         if f"name='local.zhixing.station' versionCode='{build}' versionName='{version}'" not in details:
             raise ValueError("APK 版本与发布清单不一致")
-        if updates.PIN not in subprocess.check_output([java,"-jar",sdk/"lib/apksigner.jar","verify","--print-certs",staged]).decode("utf8"):
+        signer=subprocess.check_output([java,"-jar",sdk/"lib/apksigner.jar","verify","--print-certs",staged]).decode("utf8")
+        if f"Signer #1 certificate SHA-256 digest: {updates.PIN}" not in signer.splitlines():
             raise ValueError("APK 签名不符")
     keys=Path(os.environ["LOCALAPPDATA"])/"StudyWorkbench/android-signing"
     key,cert,_=load_key_and_certificates((keys/"release.p12").read_bytes(),(keys/"password").read_bytes().strip())
@@ -37,6 +39,8 @@ def publish(exe,apk,channel=updates.CHANNEL,build=updates.BUILD,version=updates.
         for platform,file in platforms.items():
             name=f"{platform}-{build}{file.suffix}";dest=temp/name;shutil.copyfile(file,dest)
             data[platform]=dict(file=name,size=dest.stat().st_size,sha256=hashlib.sha256(dest.read_bytes()).hexdigest())
+        if data["android"]["sha256"]!=verified_digest:
+            raise ValueError("签名校验后 APK 已变化，请重新发布")
         if channel in (updates.CHANNEL,updates.MOBILE_CHANNEL):
             other=updates.MOBILE_CHANNEL if channel==updates.CHANNEL else updates.CHANNEL
             if (other/"release.json").is_file():
@@ -63,9 +67,12 @@ if __name__=="__main__":
     parser=argparse.ArgumentParser()
     parser.add_argument("--windows",type=Path,default=updates.ROOT/"发布包/待发布/知行工作站.exe")
     parser.add_argument("--android",type=Path,default=updates.ROOT/"安卓/知行工作站.apk")
-    parser.add_argument("--android-only",action="store_true",help="只签发安卓更新，使用安卓工程中的版本号")
+    parser.add_argument("--android-only",action="store_true",help="仅发布安卓，已开启自动推送的工作站同时同步到软件更新")
     args=parser.parse_args()
     if args.android_only:
+        from android_release import after_build
+        if after_build(args.android):
+            raise SystemExit(0)
         import xml.etree.ElementTree as ET
         manifest=ET.parse(updates.ROOT/"android/AndroidManifest.xml").getroot()
         ns="{http://schemas.android.com/apk/res/android}"

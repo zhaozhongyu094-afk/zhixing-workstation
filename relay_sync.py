@@ -276,7 +276,8 @@ def upload(cfg,operation,body):
     if len(body)>LIMIT:raise ValueError("单个密文超出云转发上限")
     req=Request(device_admin.device_url(cfg)+"?op="+operation,data=body,method="PUT",
                 headers={"Authorization":"Bearer "+cfg["writeToken"],"Content-Type":"application/json"})
-    with build_opener(ProxyHandler({}),HTTPSHandler(),device_admin.NoRedirect()).open(req,timeout=15) as response:
+    timeout=60 if operation in ("release","upgrade") else 15
+    with build_opener(ProxyHandler({}),HTTPSHandler(),device_admin.NoRedirect()).open(req,timeout=timeout) as response:
         if response.status!=204:raise ValueError("未收到转发服务确认")
 
 class JournalRewind(ValueError):
@@ -353,14 +354,9 @@ def migrate_existing_phone():
     except Exception as exc:
         migration_error=type(exc).__name__
 
-def publish_software(channel=None):
-    """Make the same verified APK available to v2 and to the last 1.x clients."""
+def read_upgrade(cfg):
     from urllib.request import Request
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-    cfg=read_json(CONFIG)
-    if not cfg.get("enabled"):raise ValueError("电脑还未获准发布")
-    capsule=mobile_capsule(channel)
-    if not capsule or "apk" not in capsule:raise ValueError("没有可发布的签名 APK")
     opener=build_opener(ProxyHandler({}),device_admin.NoRedirect())
     # Preserve the already published 1.x cache during upgrade. After cutover this resource
     # is frozen; newly confirmed private events are only available to an approved v2 device.
@@ -368,8 +364,11 @@ def publish_software(channel=None):
     with opener.open(req,timeout=20) as r: envelope=json.load(r)
     raw=AESGCM(device_admin.decode(cfg["key"])).decrypt(device_admin.decode(envelope["nonce"]),
                     device_admin.decode(envelope["ciphertext"]),AAD)
-    compatibility=json.loads(raw)
-    compatibility["softwareUpdate"]=capsule
+    return json.loads(raw)
+
+
+def send_software(cfg,capsule,previous):
+    compatibility=dict(previous,softwareUpdate=capsule)
     bodies=(("release",dump(capsule)),("upgrade",encrypt(dump(compatibility),cfg["key"])))
     for operation,body in bodies:
         if len(body)>LIMIT:
@@ -377,6 +376,15 @@ def publish_software(channel=None):
     for operation,body in bodies:
         upload(cfg,operation,body)
     device_admin.post(cfg,{"action":"cutover"})
+
+
+def publish_software(channel=None):
+    """Make the same verified APK available to v2 and to the last 1.x clients."""
+    cfg=read_json(CONFIG)
+    if not cfg.get("enabled"):raise ValueError("电脑还未获准发布")
+    capsule=mobile_capsule(channel)
+    if not capsule or "apk" not in capsule:raise ValueError("没有可发布的签名 APK")
+    send_software(cfg,capsule,read_upgrade(cfg))
 
 if __name__=="__main__":
     parser=argparse.ArgumentParser()

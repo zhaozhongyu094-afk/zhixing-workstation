@@ -5,7 +5,8 @@
   // User preference and effective rendering are separate. A temporary system
   // override never erases the chosen tier. Both hosts load this code locally.
   const reducedMotion=matchMedia("(prefers-reduced-motion: reduce)");
-  const opaque=matchMedia("(prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active)");
+  const opaque=matchMedia("(prefers-reduced-transparency: reduce)");
+  const contrast=matchMedia("(prefers-contrast: more), (forced-colors: active)");
   const appearanceKey="station-glass-appearance";
   let effective="static", animateGlass=false;
   const glassMode=()=>effective;
@@ -30,8 +31,10 @@
     const lens=blur && blink && !!window.SVGFEDisplacementMapElement &&
       CSS.supports("backdrop-filter","url(#dock-rim)");
     function update(){
-      const mode=resolveGlass(preference,opaque.matches,blur,lens);
-      const motion=mode!=="static" && !reducedMotion.matches;
+      const mode=resolveGlass(preference,opaque.matches||contrast.matches,blur,lens);
+      // An opaque surface (by request or without filter support) does not
+      // imply a motion restriction. Respect an explicit static tier separately.
+      const motion=preference!=="static" && !contrast.matches && !reducedMotion.matches;
       const changed=effective!==mode || animateGlass!==motion;
       effective=mode;animateGlass=motion;
       root.dataset.glass=mode;
@@ -39,8 +42,11 @@
       if(select)select.value=preference;
       if(status){
         const messages=[];
-        if(mode!==preference)messages.push(opaque.matches?"已按系统设置使用静态效果":
-          mode==="light"?"当前环境使用轻量效果":"当前环境使用静态效果");
+        if(mode!==preference){
+          if(mode==="light")messages.push("当前环境使用轻量效果");
+          else if(motion)messages.push(opaque.matches?"已按系统设置降低透明度，保留页面动效":"当前环境使用实色，保留页面动效");
+          else messages.push("当前使用静态效果");
+        }
         else if(!motion && mode!=="static")messages.push("已按系统设置减少动态效果");
         if(temporary)messages.push("仅本次生效");
         status.textContent=messages.join(" · ");
@@ -58,7 +64,7 @@
         preference=normalise(event.newValue);update();
       }
     });
-    for(const media of [opaque,reducedMotion])media.addEventListener("change",update);
+    for(const media of [opaque,contrast,reducedMotion])media.addEventListener("change",update);
     update();
   }
 
@@ -693,6 +699,11 @@
     }
     return main;
   }
+  let dialogEntryTop=0;
+  function revealDialogBody(direction){
+    dialogEntryTop=el('dialog').scrollTop;
+    stationMotion.scene(el('dialogBody'),direction,"reader");
+  }
   function modal(title,html,{push=false}={}) {
     modalSerial++;
     const dlg=el('dialog'),body=el('dialogBody'),wasOpen=dlg.open;
@@ -727,6 +738,7 @@
     if(!course || !wasCourse || reversing)stopCourseMotion();
     syncDialogMode();
     if(wasOpen)focusItem(dlg.querySelector('.dialogClose'));
+    stationMotion.stopWithin(body);
     if(course && (!wasCourse || reversing) && !keyboard && stationGlass.motion() && dlg.animate){
       movingCourse(dlg,true,from);
     }else if(!wasOpen && !course && !el('commandField') && !keyboard && stationGlass.motion() && dlg.animate){
@@ -736,6 +748,7 @@
       entry.finished.then(()=>{if(courseMotion===entry)stopCourseMotion();},()=>{});
     }
     dlg.scrollTop=0;
+    if(wasOpen && !courseMotion && !el("commandField"))revealDialogBody(push?1:0);
   }
   async function back(){
     if(!trail.length){close();return;}
@@ -763,17 +776,27 @@
     focusItem(anchor|| (previous.focus?.isConnected?previous.focus:el('dialog').querySelector('.dialogClose')));
     if(el('commandField'))el('commandField').dispatchEvent(new Event('resume'));
     el('shared-note')?.dispatchEvent(new Event('resume'));
+    revealDialogBody(-1);
   }
-  function dismissCourse(){
+  function dismissDialog(){
     if(trail.length){back();return;}
     const dlg=el('dialog');
-    if(!dlg.open || !dlg.querySelector('.course-detail') || keyboard || !stationGlass.motion() || !dlg.animate){close();return;}
+    if(!dlg.open || keyboard || !stationGlass.motion() || !dlg.animate){close();return;}
     if(exitingCourse)return;
     modalSerial++;
-    movingCourse(dlg,false,getComputedStyle(dlg).transform,close);
+    if(dlg.querySelector(".course-detail")){
+      movingCourse(dlg,false,getComputedStyle(dlg).transform,close);
+      return;
+    }
+    const style=getComputedStyle(dlg),first={transform:style.transform,opacity:style.opacity};
+    stopCourseMotion();exitingCourse=true;
+    const exit=courseMotion=dlg.animate([first,{transform:"translateY(12px) scale(.98)",opacity:0}],
+      {duration:160,easing:"cubic-bezier(.23,1,.32,1)",fill:"both"});
+    exit.finished.then(()=>{if(courseMotion===exit)close();},()=>{});
   }
   function close() {
     rememberReading();
+    stationMotion.stopWithin(el('dialog'));
     stopCourseMotion();composingCourse=false;
     modalSerial++;
     const dlg=el('dialog');
@@ -823,7 +846,15 @@
     for(const id of ['',...ids]){
       const b=document.createElement('button');
       b.textContent=id?(Object.hasOwn(labels,id)?labels[id]:id):'全部';
-      b.dataset.filter=id;b.onclick=()=>stationMotion.switchGroup(group,()=>select(id));group.append(b);
+      b.dataset.filter=id;
+      b.onclick=()=>{
+        const old=facets.get(key);
+        if(old===id)return;
+        const order=["",...ids];
+        stationMotion.switchGroup(group,()=>select(id));
+        stationMotion.scene(rows.filter(r=>!r.hidden),order.indexOf(id)-order.indexOf(old),"filter");
+      };
+      group.append(b);
     }
     main.querySelector('.v-page-title,.pj-pagehead')?.after(group);
     select(ids.includes(facets.get(key))?facets.get(key):'');
@@ -961,6 +992,7 @@
   if('scrollRestoration' in history)history.scrollRestoration='manual';
   function navigate() {
     const main=el('main'),key=page(),previous=main.dataset.page;
+    stationMotion.stopWithin(main);
     if(previous)positions.set(previous,{mark:stationPosition.capture(main,64),x:main.querySelector('.tt-scroll')?.scrollLeft||0,
       open:[...main.querySelectorAll('details[open]>summary')].map(x=>x.textContent)});
     document.body.classList.remove('nav-open');el('menu').setAttribute('aria-expanded','false');
@@ -972,6 +1004,11 @@
     }
     if(!main.contains(document.activeElement))main.focus({preventScroll:true});
     restoreList(main,pos?.mark);
+    if(previous && previous!==key){
+      const order=Object.keys(pages),direction=order.indexOf(key)-order.indexOf(previous);
+      stationMotion.scene(el("crumb"),direction,"title",true);
+      stationMotion.scene(main.firstElementChild,direction,"page",true);
+    }
   }
   function dailyStamp(s,status=s.desktopDaily?.reviewStatus){
     const d=s.desktopDaily||{};
@@ -1052,7 +1089,7 @@
       }
       finally{button.disabled=false;}
     },
-    close:dismissCourse,back,doc:b=>doc(b.dataset.path,b.dataset.fragment,b.hasAttribute('data-resume')),source:b=>source(b.dataset.id),go:b=>go(b.dataset.page),
+    close:dismissDialog,back,doc:b=>doc(b.dataset.path,b.dataset.fragment,b.hasAttribute('data-resume')),source:b=>source(b.dataset.id),go:b=>go(b.dataset.page),
     project:b=>window.Projects.open(b.dataset.id),continue:b=>window.Projects.continue(b.dataset.id),
     manage:b=>window.Projects.manage(b.dataset.id),start:b=>window.Projects.start(b.dataset.id),
     'open-source':b=>api('/api/open',{target:b.dataset.id}).then(()=>toast('已请求打开本机原件。'))
@@ -1133,8 +1170,12 @@
     };
     const dlg=el('dialog');
     el('dialogBack').onclick=back;
+    // Keep restored anchors still when reading starts before a transition ends.
+    dlg.addEventListener('scroll',()=>{
+      if(dlg.scrollTop!==dialogEntryTop && reading())stationMotion.stopWithin(el("dialogBody"));
+    },{passive:true});
     dlg.addEventListener('cancel',e=>{if(e.cancelable){e.preventDefault();back();}else close();});
-    dlg.addEventListener('click',e=>{if(e.target===dlg){const r=dlg.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dismissCourse();}});
+    dlg.addEventListener('click',e=>{if(e.target===dlg){const r=dlg.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dismissDialog();}});
     window.addEventListener('hashchange',navigate);
     render();
     try{await reload();}catch(err){

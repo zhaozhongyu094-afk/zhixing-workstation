@@ -383,7 +383,7 @@ html[data-glass-motion=on] #itemSheet.held .grip:before{transform:scaleX(.82)}
  html[data-glass-motion=on] .strip button{
    color:white;mix-blend-mode:difference;opacity:.73
  }
- html[data-glass-motion=on] .strip button:is([aria-pressed=true],.over){opacity:1}
+ html[data-glass-motion=on] .strip button[aria-pressed=true]{opacity:1}
  html[data-glass-motion=on] .strip button strong{color:inherit}
  html[data-glass-motion=on] .strip button[data-touch-pressed]{opacity:.6}
 }

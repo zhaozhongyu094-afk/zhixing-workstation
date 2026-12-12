@@ -94,7 +94,11 @@ def main():
             "-S", resources, "-A", assets, "-F", tmp/"raw.apk")
         with zipfile.ZipFile(tmp/"raw.apk", "a", zipfile.ZIP_DEFLATED) as apk:
             apk.write(tmp/"classes.dex", "classes.dex")
-        run(TOOLS/"zipalign.exe", "-P", "16", "-f", "4", tmp/"raw.apk", tmp/"aligned.apk")
+        # Recompress before signing. The offline page and all native assets must stay byte-identical.
+        run(TOOLS/"zipalign.exe", "-z", "-P", "16", "-f", "4", tmp/"raw.apk", tmp/"aligned.apk")
+        with zipfile.ZipFile(tmp/"raw.apk") as raw_apk, zipfile.ZipFile(tmp/"aligned.apk") as aligned:
+            if raw_apk.namelist()!=aligned.namelist() or any(raw_apk.read(n)!=aligned.read(n) for n in raw_apk.namelist()):
+                raise ValueError("压缩后安装包内容变化")
         env, key = sign_env()
         signer = (JAVA/"java.exe", "-jar", TOOLS/"lib/apksigner.jar")
         run(*signer,"sign", "--ks", key, "--ks-pass", "env:WORKSTATION_KEY_PASS", "--ks-key-alias", "station",

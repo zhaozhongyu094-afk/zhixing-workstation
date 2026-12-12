@@ -37,3 +37,29 @@ html.keyboard-input :is(#toast,button,a,summary){transition:none;scale:none}
 @media(pointer:coarse){
   :is(.diary-page label,.diary-page input[type=date],.diary-button,.diary-page button,.review-link,.base-button,.v-button,.pj-btn){min-height:44px}
 }
+
+/* A page can enter from either side without adding a horizontal scrollbar. */
+.content-stage,#main{overflow-x:clip}
+:where(details:not(.chrome-more))>summary{list-style:none;cursor:pointer}
+details:not(.chrome-more)>summary::-webkit-details-marker{display:none}
+details:not(.chrome-more)>summary::before{
+  content:"";display:inline-block;width:.48em;height:.48em;vertical-align:.11em;
+  margin:0 .8em 0 .12em;border:solid currentColor;border-width:0 1.5px 1.5px 0;
+  transform:rotate(-45deg)
+}
+details:not(.chrome-more)[open]>summary::before{transform:rotate(45deg)}
+@media(prefers-reduced-motion:no-preference){
+  html[data-glass-motion=on]:not(.keyboard-input) details:not(.chrome-more)>summary::before{
+    transition:transform 180ms var(--ease-out)
+  }
+  @supports (interpolate-size:allow-keywords) and selector(details::details-content){
+    html[data-glass-motion=on]:not(.keyboard-input) details:not(.chrome-more)::details-content{
+      interpolate-size:allow-keywords;overflow:clip;height:0;opacity:0;
+      transition:height 220ms var(--ease-out),opacity 160ms var(--ease-out),content-visibility 220ms allow-discrete
+    }
+    html[data-glass-motion=on]:not(.keyboard-input) details:not(.chrome-more)[open]::details-content{height:auto;opacity:1}
+  }
+  html[data-glass-motion=on]:not(.keyboard-input) .review-subject{
+    transition:background-color 150ms ease,border-color 150ms ease
+  }
+}

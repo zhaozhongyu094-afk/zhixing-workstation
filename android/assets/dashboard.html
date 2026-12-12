@@ -225,7 +225,9 @@ function sheetBody(title){
     const entrance=movePanel(from,"none",220);
     entrance.finished.then(()=>{if(panelMotion===entrance)stopPanelMotion();},()=>{});
   }
-  sheetPanel.scrollTop=0;return body;
+  sheetPanel.scrollTop=0;
+  if(!opening && !panelMotion)stationMotion.scene(body,1,"reader");
+  return body;
 }
 function itemRecord(domain,row){return {domain,id:row.id||"",title:row.title,row};}
 function updateRecordDetails(ref,r,body){
@@ -352,7 +354,10 @@ function changesHome(){
     const details=node("details",null,panel,"project");node("summary","Wiki 内容更新 · "+wiki.length,details);
     for(const x of wiki){const row=node("p",x.title+" · "+x.change,details);muted(x.section+" · "+x.at,row);}
   }
-  if(unread.length)glassButton("全部已读",()=>{phoneInbox.readAll(data);render();},line);
+  if(unread.length)glassButton("全部已读",()=>{
+    phoneInbox.readAll(data);render();
+    stationMotion.scene(main.querySelector(".phone-changes"),0,"status");
+  },line);
   if(rows.length>2 || (data&&data.journalReceived>0))glassButton("全部变化",showHistory,line);
   if(data && data.journalPending>0)muted("还有 "+data.journalPending+" 条变化待同步。",panel);
   if(rows.length)changeButtons(unread.concat(rows.filter(c=>unread.indexOf(c)<0)).slice(0,2),panel);else muted("暂无事项变更。",panel);
@@ -414,6 +419,7 @@ function toggleNote(item,expected){
  clearTimeout(noteUndoTimer);
  noteUndoTimer=setTimeout(()=>{lastNoteUndo=null;document.querySelectorAll(".note-undo").forEach(el=>el.remove());},6000);
  noteStatus="";repaintNotes();
+ stationMotion.scene(main.querySelector(".note-undo"),0,"status");
  if(document.documentElement.classList.contains("keyboard-input"))main.querySelector(".note-undo button")?.focus({preventScroll:true});
 }
 function noteUndo(parent){
@@ -428,6 +434,7 @@ function noteUndo(parent){
    if(reviseNote(action.id,action.version,action.before))noteStatus="已撤销。";
    else{refreshWorkspaceNotes();noteStatus="记录已有新版本，已保留当前内容。";}
    repaintNotes();
+   stationMotion.scene(main.querySelector(".note-list,.priority"),0,"status");
  },box);
 }
 function localTodo(t,box){
@@ -678,7 +685,7 @@ function notePage(){
    const value={title,done:false,due:field.value,focusDay:pin.checked?china().slice(0,10):""};
    if(!noteAttempt||JSON.stringify(noteValue(noteAttempt.note))!==JSON.stringify(value))noteAttempt=newNoteAttempt(value);
    submit.disabled=true;
-   try{noteMessage=storeNewNote(noteAttempt);noteAttempt=null;form.reset();options.open=false;render();}
+   try{noteMessage=storeNewNote(noteAttempt);noteAttempt=null;form.reset();options.open=false;render();stationMotion.scene(main.querySelector(".note-list .local-item"),0,"status");}
    catch(error){feedback.textContent=error.message;submit.disabled=false;}
  };
  renderNoteList();
@@ -716,7 +723,8 @@ function renderNoteList(){
        if(removed!==cleanup.length)refreshWorkspaceNotes();
        noteStatus=removed===cleanup.length?"已清理已完成记录。":"已保留有新版本或未确认的记录。";repaintNotes();
      },row);
-     glassButton("取消",()=>row.remove(),row);
+     glassButton("取消",()=>{row.remove();stationMotion.scene(archive.querySelector("summary"),0,"status");},row);
+     stationMotion.scene(row,0,"status");
    },archive);
  }
 }
@@ -737,6 +745,8 @@ function focusPage(){
    if(nativeFocus)applyNativeFocus(nativeFocus.start(minutes));
    else{localTools.duration=minutes*60;localTools.until=Date.now()+localTools.duration*1000;localTools.finished=false;saveNotebook();}
    render();
+   stationMotion.dial(main.querySelector(".focus-dial"),true);
+   stationMotion.scene(main.querySelector("#focus .utility-actions"),0,"status");
  },acts);
  const reset=glassButton(localTools.until?"结束专注":"重置",()=>{
    if(!reset.isConnected)return;
@@ -749,6 +759,8 @@ function focusPage(){
    }
    else{localTools.until=0;localTools.finished=false;saveNotebook();}
    render();
+   stationMotion.dial(main.querySelector(".focus-dial"),false);
+   stationMotion.scene(main.querySelector("#focus .utility-actions"),0,"status");
  },acts);reset.id="focus-reset";reset.dataset.until=String(localTools.until);
  timerDisplay();
  reset.onpointerdown=()=>{reset.dataset.pressedUntil=reset.dataset.until;};
@@ -821,7 +833,7 @@ function wikiPage(){
    }
    const bar=node("div",null,main,"utility-actions");
    glassButton("‹ "+(wikiHistory.length>1?"上一篇":studyReturn?(studyReturn.id?.startsWith("resume/")?"返回原页":studyReturn.course?"返回课程":studyReturn.id?.startsWith("review/")?"返回期末复习":"返回学习建议"):wikiQuery?"搜索结果":"返回目录"),window.stationWikiBack,bar);
-   glassButton(wikiRaw?"阅读视图":"Markdown 原文",()=>{wikiRaw=!wikiRaw;render();},bar);
+   glassButton(wikiRaw?"阅读视图":"Markdown 原文",()=>{wikiRaw=!wikiRaw;render();stationMotion.scene(main.querySelector(".wiki-raw,.noteReader"),wikiRaw?1:-1,"reader");},bar);
    node("h2",doc.title);muted(doc.path);
    const body=StationWiki.body(path)||"";
    if(wikiRaw){node("pre",body,main,"wiki-raw");}
@@ -848,7 +860,7 @@ function wikiPage(){
  const out=node("div",null,main,"wiki-list");
  out.addEventListener("click",event=>{
    const folder=event.target.closest("[data-folder]"),doc=event.target.closest("[data-path]");
-   if(folder)wikiNavigate(()=>{wikiFolder=folder.dataset.folder;});
+   if(folder)wikiNavigate(()=>{wikiFolder=folder.dataset.folder;},null,folder.dataset.folder.length<wikiFolder.length);
    else if(doc)readWiki(doc.dataset.path);
  });
  function results(){
@@ -866,7 +878,10 @@ function wikiPage(){
      const b=node("button",null,out);b.type="button";b.dataset.path=doc.path;
      node("strong",doc.title,b);node("small",doc.path,b);
    }
-   if(hits.length>wikiLimit)glassButton("继续显示",()=>{wikiLimit+=24;results();},out);
+   if(hits.length>wikiLimit)glassButton("继续显示",()=>{
+       const count=wikiLimit;wikiLimit+=24;results();
+       stationMotion.scene(out.querySelectorAll("[data-path]")[count],0,"status");
+     },out);
  }
  let composing=false;
  function updateQuery(){
@@ -904,6 +919,7 @@ function backToHits(){
  if(!old.modal){inlineResume=old;homeSearchOpen=true;}
  render();restoreWikiMark(old.position);
  if(old.modal)lookupAll(old);
+ else stationMotion.scene(main,-1,"reader");
 }
 function searchPanel(parent,modal,saved){
  if(!modal && inlineResume){saved=inlineResume;inlineResume=null;}
@@ -1137,11 +1153,18 @@ function render(){
  } else if(tab==="课表"){
    const first=monday(data.fromDate),last=monday(data.events.reduce((m,e)=>e.date>m?e.date:m,day));week=week||monday(day);if(week<first)week=first;if(week>last)week=last;
    const bar=node("div",null,main,"week");
-   const prev=btn("‹",()=>{week=shift(week,-7);render();},bar);prev.setAttribute("aria-label","上一周");prev.disabled=week<=first;prev.dataset.week="prev";
+   const changeWeek=(date,filter=false)=>{
+     if(!filter && week===date)return;
+     const direction=filter?0:date>week?1:-1;
+     if(filter)labsOnly=!labsOnly;
+     week=date;render();
+     stationMotion.scene(main.querySelector(".phone-board"),direction,"week");
+   };
+   const prev=btn("‹",()=>changeWeek(shift(week,-7)),bar);prev.setAttribute("aria-label","上一周");prev.disabled=week<=first;prev.dataset.week="prev";
    const teachWeek=Math.floor((ref(week)-ref(monday(data.semester)))/(7*ms))+1;
-   const current=btn("第 "+teachWeek+" 周 · "+week.slice(5).replace("-","/")+"–"+shift(week,6).slice(5).replace("-","/"),()=>{week=monday(day);render();},bar);current.setAttribute("aria-label","回到本周");current.dataset.week="current";
-   const next=btn("›",()=>{week=shift(week,7);render();},bar);next.setAttribute("aria-label","下一周");next.disabled=week>=last;next.dataset.week="next";
-   const filter=btn("实验",()=>{labsOnly=!labsOnly;render();},bar);filter.className="lab-toggle";filter.setAttribute("aria-label",labsOnly?"显示全部课表":"只看本周实验");filter.setAttribute("aria-pressed",String(labsOnly));
+   const current=btn("第 "+teachWeek+" 周 · "+week.slice(5).replace("-","/")+"–"+shift(week,6).slice(5).replace("-","/"),()=>changeWeek(monday(day)),bar);current.setAttribute("aria-label","回到本周");current.dataset.week="current";
+   const next=btn("›",()=>changeWeek(shift(week,7)),bar);next.setAttribute("aria-label","下一周");next.disabled=week>=last;next.dataset.week="next";
+   const filter=btn("实验",()=>changeWeek(week,true),bar);filter.className="lab-toggle";filter.setAttribute("aria-label",labsOnly?"显示全部课表":"只看本周实验");filter.setAttribute("aria-pressed",String(labsOnly));
    filter.dataset.week="labs";
    if(weekAction){const target=bar.querySelector('[data-week="'+weekAction+'"]');(target&&!target.disabled?target:current).focus({preventScroll:true});}
    const board=node("div",null,main,"phone-board");

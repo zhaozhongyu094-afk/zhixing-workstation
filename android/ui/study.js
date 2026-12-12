@@ -57,11 +57,11 @@ function mountPhoneReview(day){
      const mark=btn(r.reviewed?"已复习 · 撤销":"标记已复习",()=>{
        if(!mark.isConnected||mark.disabled)return;
        mark.disabled=true;
-       const current=phoneReview(id);
+       const current=phoneReview(id),from=stationReview.fraction();
        if(current?.reviewed===r.reviewed && (current.record?.rev||0)===rev && !current.record?.problem &&
           workEdit("review:"+id,!r.reviewed,rev)){
          const point=wikiMark();
-         render();restoreWikiMark(point);
+         render();restoreWikiMark(point);stationReview.feedback(r,from);
        }else muted("状态已变化，请刷新后核对。",detail);
      },actions);
      mark.disabled=!!r.record?.problem;

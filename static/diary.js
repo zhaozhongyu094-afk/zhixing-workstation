@@ -73,7 +73,7 @@
       if(unchanged)submitted.delete(draftKey);
       if(session.date!==op.date)return;
       editing=drafts.size>0;
-      if(sameView){message(api.mobile?"已保存到本机":"已在 Windows 入库");await load();}
+      if(sameView){message(api.mobile?"已保存到本机":"已在 Windows 入库");await load(false,0,op.itemId);}
       else if(unchanged)session.afterSave?.();
     }
     function conflictDetails(box,draft,observedAt){
@@ -135,7 +135,7 @@
         session.retry.delete(form.dataset.pendingKey);drafts.delete(draftKey);editing=drafts.size>0;return load();
       });
     }
-    async function load(background=false){
+    async function load(background=false,direction=0,changed=""){
       const n=++serial,day=date;
       if(shownDate!==day){body.replaceChildren();shownDate=null;}
       let value;
@@ -151,11 +151,13 @@
       if(shownDate!==day && (editing||session.manual))message(editing?"本次会话草稿 · "+day:day+" 的日记");
       const active=document.activeElement;
       const cursor=body.contains(active)&&active.matches("textarea")?{key:active.dataset.draftKey,start:active.selectionStart,end:active.selectionEnd}:null;
+      let updated;
       shownDate=day;body.replaceChildren();const cards=el(body,"section");el(cards,"h3","日报建议");
       if(!value.cards.length)el(cards,"p",api.mobile?"这一天尚无已缓存的建议，仍可离线补记。":"这一天没有已冻结的建议。");
       for(const row of value.cards){
         const box=el(cards,"article"),label=el(box,"label"),check=el(label,"input");check.type="checkbox";check.checked=row.done;check.disabled=!!row.problem;
         el(label,"strong",row.title||row.id);el(box,"p",row.action);el(box,"small",row.doneWhen);
+        if(changed===row.id)updated=box;
         check.onchange=async()=>{const done=check.checked;check.checked=row.done;check.disabled=true;
           try{await submit({...op("check.set",row.id,row.rev),done},box);}catch{message("未保存，请重试。");}finally{check.disabled=!!row.problem;}};
         feedback(box,row,"check.set");
@@ -163,13 +165,15 @@
       const entries=el(body,"section");el(entries,"h3","我实际做过的");composer(entries,null);
       for(const row of value.entries){
         if(row.text===null&&!row.syncState)continue;
-        const box=el(entries,"article");el(box,"p",row.text??"本机已请求删除","diary-text");feedback(box,row,"entry.set");
+        const box=el(entries,"article");if(changed===row.id)updated=box;el(box,"p",row.text??"本机已请求删除","diary-text");feedback(box,row,"entry.set");
         if(!row.problem&&row.text!==null){
           if(drafts.has(row.id)){composer(box,row);continue;}
-          button(box,"编辑补记",()=>{editing=true;box.replaceChildren();composer(box,row);});
+          button(box,"编辑补记",()=>{editing=true;box.replaceChildren();composer(box,row);window.stationMotion?.scene(box,0,"status");});
           button(box,"删除补记",()=>{if(window.confirm("删除这条补记？"))return submit({...op("entry.set",row.id,row.rev),text:null},box);});
         }
       }
+      if(direction)window.stationMotion?.scene(body,direction,"date");
+      else if(changed)window.stationMotion?.scene(updated||entries,0,"status");
       if(cursor){
         const text=[...body.querySelectorAll("textarea")].find(t=>t.dataset.draftKey===cursor.key);
         if(text){text.focus({preventScroll:true});text.setSelectionRange(cursor.start,cursor.end);}
@@ -185,12 +189,13 @@
     }
     function onDay(){
       if(!field.value || field.value>today()){field.value=date;return;}
-      session.manual=field.value!==today();selectDate(field.value);load().catch(()=>message("日记暂不可读"));
+      const direction=field.value===date?0:field.value>date?1:-1;
+      session.manual=field.value!==today();selectDate(field.value);load(false,direction).catch(()=>message("日记暂不可读"));
     }
     field.onchange=onDay;
     const goToday=button(head,"回到今天",async()=>{
       session.manual=false;field.max=today();selectDate(today());goToday.hidden=true;
-      await load();
+      await load(false,1);
     });
     goToday.hidden=date===today();
     function updateDay(){

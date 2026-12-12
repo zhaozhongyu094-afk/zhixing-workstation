@@ -8,7 +8,7 @@ const script=fs.readFileSync(path.join(__dirname,"static","workstation.js"),"utf
 
 function fixture({stored=null,blocked=false,blur=true,svg=true,blink=true}={}){
   const window=new EventTarget(), document=new EventTarget(), select=new EventTarget(), status={};
-  const motion=new EventTarget(), opaque=new EventTarget();
+  const motion=new EventTarget(), opaque=new EventTarget(), contrast=new EventTarget();
   const CSS={supports:(name,value)=>value.startsWith("blur")?blur:svg};
   window.CSS=CSS;
   window.navigator={userAgent:blink?"Android; wv) Chrome/143.0.0.0":"AppleWebKit Safari/605"};
@@ -20,9 +20,9 @@ function fixture({stored=null,blocked=false,blur=true,svg=true,blink=true}={}){
     getItem(){if(blocked)throw Error("unavailable");return stored;},
     setItem(k,v){if(blocked)throw Error("unavailable");stored=v;}
   };
-  const context={window,document,CSS,localStorage,Event,matchMedia:q=>q.includes("motion")?motion:opaque};
+  const context={window,document,CSS,localStorage,Event,matchMedia:q=>q.includes("motion")?motion:q.includes("contrast")?contrast:opaque};
   vm.runInNewContext(script,context);
-  return {window,document,select,opaque,motion,status,glass:window.stationGlass,
+  return {window,document,select,opaque,contrast,motion,status,glass:window.stationGlass,
     stored:()=>stored,
     choose(mode){select.value=mode;select.dispatchEvent(new Event("change"));},
     toggle(media,value){media.matches=value;media.dispatchEvent(new Event("change"));}};
@@ -36,7 +36,15 @@ test("keep the selected tier through accessibility overrides and reload",()=>{
   assert.equal(f.stored(),"light");
   f.toggle(f.opaque,true);
   assert.equal(f.glass.mode(),"static");
+  assert.equal(f.glass.motion(),true);
+  assert.match(f.status.textContent,/保留页面动效/);
+  f.toggle(f.motion,true);
   assert.equal(f.glass.motion(),false);
+  f.toggle(f.motion,false);
+  f.toggle(f.contrast,true);
+  assert.equal(f.glass.motion(),false);
+  f.toggle(f.contrast,false);
+  assert.equal(f.glass.motion(),true);
   assert.equal(f.select.value,"light");
   assert.equal(f.status.hidden,false);
   f.toggle(f.opaque,false);
@@ -54,7 +62,11 @@ test("keep the selected tier through accessibility overrides and reload",()=>{
 test("avoid unsupported filters and keep controls functional without storage",()=>{
   assert.equal(fixture({svg:false}).glass.mode(),"light");
   assert.equal(fixture({blink:false}).glass.mode(),"light");
-  assert.equal(fixture({blur:false}).glass.mode(),"static");
+  const plain=fixture({blur:false});
+  assert.equal(plain.glass.mode(),"static");
+  assert.ok(plain.glass.motion());
+  plain.choose("static");
+  assert.equal(plain.glass.motion(),false);
   const f=fixture({blocked:true});
   f.choose("light");
   assert.equal(f.glass.mode(),"light");

@@ -72,8 +72,12 @@ window.stationReview=(()=>{
         add(count,"strong","",done);
         add(count,"span",""," / "+total+" 科已复习");
         count.setAttribute("role","status");
-        const progress=add(host,"progress","review-progress");
-        progress.max=total;progress.value=done;progress.setAttribute("aria-label","已复习科目");
+        const progress=add(host,"div","review-progress");
+        progress.setAttribute("role","progressbar");progress.setAttribute("aria-label","已复习科目");
+        progress.setAttribute("aria-valuemin","0");progress.setAttribute("aria-valuemax",total);
+        progress.setAttribute("aria-valuenow",done);
+        progress.dataset.term=identity;
+        add(progress,"i","").style.transform="scaleX("+(done/total)+")";
       }
       if(options.caption)add(host,"p","review-caption",options.caption);
       if(!rows.length){add(host,"p","review-empty",options.empty);return;}
@@ -84,7 +88,9 @@ window.stationReview=(()=>{
           const b=button(controls,"",name+" "+n,()=>{
             if(filter===id)return;
             stationMotion.switchGroup(controls,()=>{
+              const direction=tabs.findIndex(t=>t[0]===id)-tabs.findIndex(t=>t[0]===filter);
               filter=id;paint("filter");
+              stationMotion.scene(host.querySelector(".review-layout,.review-empty"),direction,"filter");
               return host.querySelector(".review-filters");
             });
           });
@@ -94,7 +100,7 @@ window.stationReview=(()=>{
       const visible=rows.filter(r=>filter==="all" || r.reviewed===(filter==="done"));
       if(!visible.length){
         const empty=add(host,"div","review-empty",filter==="open"?"当前科目已全部复习。":"还没有标记已复习的科目。");
-        button(empty,"review-link","查看全部",()=>{filter="all";paint("filter");});
+        button(empty,"review-link","查看全部",()=>{filter="all";paint("filter");stationMotion.scene(host.querySelector(".review-layout"),-1,"filter");});
       }else{
         const layout=add(host,"div","review-layout");
         const list=add(layout,"div","review-subjects");
@@ -104,9 +110,13 @@ window.stationReview=(()=>{
         detail.setAttribute("aria-label","科目详情");
         for(const row of visible){
           const item=button(list,"review-subject","",()=>{
+            const old=list.querySelector('[aria-pressed=true]');
+            if(old===item)return;
+            const direction=Array.from(list.children).indexOf(item)-Array.from(list.children).indexOf(old);
             selected=key(row);
             for(const control of list.children)control.setAttribute("aria-pressed",String(control===item));
             show(row);reveal();
+            stationMotion.scene(detail,direction,"subject");
             if(detail.getBoundingClientRect().top>=innerHeight-100)detail.scrollIntoView({block:"start"});
           });
           item.dataset.subjectKey=key(row);
@@ -165,5 +175,17 @@ window.stationReview=(()=>{
     }
     paint();
   }
-  return {mount,shortcut,key,select,reset,hint};
+  function fraction(){
+    const bar=document.querySelector(".review-progress");
+    if(!bar || !bar.clientWidth)return;
+    return bar.firstChild.getBoundingClientRect().width/bar.getBoundingClientRect().width;
+  }
+  function feedback(row,from){
+    const bar=document.querySelector(".review-progress");
+    if(!bar || bar.dataset.term!==row.term || from==null)return;
+    stationMotion.progress(bar.firstChild,from,Number(bar.getAttribute("aria-valuenow"))/Number(bar.getAttribute("aria-valuemax")));
+    if(document.querySelector(".review-detail")?.dataset.finalsSubject===row.id)
+      stationMotion.scene(document.querySelector(".review-actions [aria-pressed]"),0,"status");
+  }
+  return {mount,shortcut,key,select,reset,hint,fraction,feedback};
 })();

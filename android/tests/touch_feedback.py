@@ -292,6 +292,19 @@ with sync_playwright() as api:
         until("!document.querySelector('dialog').open && !document.documentElement.classList.contains('sheet-open')")
         assert abs(page.evaluate('window.scrollY')-before)<3
     print(location,'24 touch open/close cycles; sheet hit-test, flat pixel probes, scroll/focus restoration passed',flush=True)
+ # Touch the trailing edge early in each direction. A moving row must not
+ # slide away between pointerdown and pointerup, even on a short human tap.
+ for _ in range(6):
+    for domain,selector,side,title in [('事项','.task',.97,'整理预习记录'),('今日','.entry',.03,'电路实验 · 一阶电路的响应')]:
+        tab(domain)
+        row=page.locator(selector).first
+        row.evaluate("e=>e.scrollIntoView({block:'center'})");frames()
+        x,y=inside(row,side,.56)
+        finger('touchStart',x,y);page.wait_for_timeout(55);finger('touchEnd')
+        until("document.querySelector('dialog').open")
+        assert page.locator('#sheetTitle').inner_text()==title
+        page.evaluate("closeStationSheet(false)")
+ print('12 mid-transition edge taps reached their intended rows in both directions',flush=True)
  # Both sides of single-action rows and the border inside the real modal panel.
  for domain,selector,title in [('今日','.entry','电路实验 · 一阶电路的响应'),('事项','.task','整理预习记录'),('事项','.activity','报名材料提交')]:
     tab(domain);row=page.locator(selector).first;row.evaluate("e=>e.scrollIntoView({block:'center'})");frames()

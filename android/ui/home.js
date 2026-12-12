@@ -19,10 +19,16 @@ function homeLead(day,clock){
    days.push(b);
  }
  const card=node("div",null,main),picks=node("section",null,main,"priority"),agenda=node("section",null,main,"agenda");
+ let displayedDate="";
  function select(d){
+   const previous=displayedDate;displayedDate=d;
+   if(previous===d && card.childElementCount)return;
+   const direction=d>previous?1:-1;
    homeDate=d===china().slice(0,10)?"":d;
    if(monday(d)!==start||day!==china().slice(0,10)){
-     render();main.querySelector(".strip [aria-pressed=true]")?.focus({preventScroll:true});return;
+     render();main.querySelector(".strip [aria-pressed=true]")?.focus({preventScroll:true});
+     stationMotion.scene(main.querySelectorAll(".strip,.hero-record,.agenda"),direction,"date");
+     return;
    }
    const current=d===day,i=(ref(d)-ref(start))/ms;
    const weekNum=!restricted()&&data?.semester?Math.floor((ref(d)-ref(monday(data.semester)))/(7*ms))+1:0;
@@ -65,6 +71,7 @@ function homeLead(day,clock){
      const b=btn("",()=>openDeadline(deadline),card);b.className="todo-row synced next-deadline";
      node("span",deadline.item.title,b);node("small",["最近截止",label(deadline.day),deadline.time].filter(Boolean).join(" · "),b,"muted");
    }
+   if(previous && previous!==d)stationMotion.scene([card,agenda],direction,"date");
    if(!view)return;
    const line=node("div",null,agenda,"section-line");
    node("h2",current?"今日安排":label(d)+" 安排",line);

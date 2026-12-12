@@ -87,5 +87,67 @@ window.stationMotion=(()=>{
     function stop(){mark.remove();slides.delete(motion);}
     motion.finished.then(stop,stop);
   }
-  return {switchGroup,cancel,enabled};
+  // Only an explicit navigation or user action calls these. Never retain a copy
+  // of the previous page, its editors, or a document whose access may change.
+  const moving=new Map();
+  const coarse=matchMedia("(pointer: coarse)");
+  function play(node,frames,duration,role){
+    if(!enabled()||!node?.isConnected||!node.animate)return;
+    moving.get(node)?.cancel();
+    const a=node.animate(frames,{duration,easing:role==="page"?"cubic-bezier(.32,.72,0,1)":"cubic-bezier(.23,1,.32,1)"});
+    a.id="zx-"+role;
+    slides.add(a);moving.set(node,a);
+    const done=()=>{slides.delete(a);if(moving.get(node)===a)moving.delete(node);};
+    a.finished.then(done,done);
+  }
+  function scene(target,direction=0,role="panel",vertical=false){
+    if(!enabled()||!target)return;
+    const nodes=target.nodeType?[target]:Array.from(target);
+    const page=role==="page",large=page||role==="reader";
+    // A row must stay under the fingertip even on the first frames of a switch.
+    // The non-interactive heading can travel farther without moving a hit box.
+    const distance=role==="title" ? 18 : (coarse.matches || role==="status") ? 8 : large ? 28 : 16;
+    const step=Math.sign(direction)*distance;
+    const x=vertical?0:step;
+    const y=vertical?step:direction?0:distance;
+    const duration=page?260:role==="status"?180:role==="filter"?200:220;
+    for(const node of nodes){
+      if(!node || node.hidden || !node.isConnected)continue;
+      stopWithin(node);
+      play(node,[{translate:x+"px "+y+"px",opacity:large ? .32 : .48},{translate:"0px 0px",opacity:1}],duration,role);
+    }
+  }
+  function parts(host,direction,role="panel",skip=".modes,[data-return-search]"){
+    if(!enabled() || !host)return;
+    const visible=[];
+    for(const child of host.children){
+      if(child.matches(skip)||child.hidden)continue;
+      const rect=child.getBoundingClientRect();
+      if(rect.bottom>0 && rect.top<innerHeight && rect.height)visible.push(child);
+      if(visible.length===16)break;
+    }
+    scene(visible,direction,role);
+  }
+  function progress(node,from,to){
+    if(!node || from===to)return;
+    play(node,[{transform:"scaleX("+from+")"},{transform:"scaleX("+to+")"}],220,"progress");
+  }
+  function dial(node,starting){
+    play(node,[{transform:"scale("+(starting ? .93 : 1.04)+")",opacity:.62},{transform:"none",opacity:1}],220,"dial");
+  }
+  function stopWithin(host){
+    for(const [node,a] of moving)if(host.contains(node)||!node.isConnected)a.cancel();
+  }
+  // Older WebViews have no ::details-content. Keep the native summary
+  // action and animate the revealed content only on explicit activation.
+  if(!CSS.supports("(interpolate-size: allow-keywords) and selector(details::details-content)")){
+    document.addEventListener("click",e=>{
+      const item=e.target.closest?.("details:not(.chrome-more)>summary")?.parentElement;
+      if(!item||item.open||!enabled())return;
+      requestAnimationFrame(()=>{
+        if(item.isConnected&&item.open)parts(item,0,"status","summary");
+      });
+    });
+  }
+  return {switchGroup,cancel,enabled,scene,parts,progress,dial,stopWithin};
 })();

@@ -41,7 +41,6 @@ window.stationChrome = (() => {
       const target=dockTabs[index];
       if(target.getAttribute("aria-pressed")!=="true")target.click();
     }
-    dock.querySelector(".over")?.classList.remove("over");
     if(tracking){
       dockLens.classList.remove("tracking");
       dockLens.style.removeProperty("transform");
@@ -73,10 +72,6 @@ window.stationChrome = (() => {
     dockLens.style.transform="translateX("+offset+"px)";
     ink.style.transform="translateX("+(-offset)+"px)";
     frost.style.transform="translateX("+(offset-2*drag.step)+"px)";
-    const index=Math.round(offset/drag.step);
-    if(drag.over!==index){
-      dockTabs[drag.over]?.classList.remove("over");dockTabs[index].classList.add("over");drag.over=index;
-    }
   },{passive:true});
   for(const type of ["pointerup","pointercancel"])dock.addEventListener(type,releaseDock);
   dock.addEventListener("lostpointercapture",event=>{if(event.target===dock)releaseDock(event);});
@@ -284,7 +279,7 @@ window.stationChrome = (() => {
   tone.onclick=e=>{
     const dark=nextTheme=!nextTheme;
     stopWipe();
-    if(canMoveSheet()&&e.detail&&document.startViewTransition){
+    if(stationGlass.mode()!=="static"&&canMoveSheet()&&e.detail&&document.startViewTransition){
       const radius=Math.hypot(Math.max(e.clientX,innerWidth-e.clientX),Math.max(e.clientY,innerHeight-e.clientY))+4;
       root.style.setProperty("--point",e.clientX+"px "+e.clientY+"px");
       root.style.setProperty("--radius",radius+"px");

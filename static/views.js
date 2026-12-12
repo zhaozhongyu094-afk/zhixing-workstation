@@ -437,6 +437,8 @@
       }
       if(saved.warning)label+="。"+saved.warning;
       paintTaskList();
+      const task=document.querySelector(root+' [data-task-id="'+CSS.escape(id)+'"]');
+      stationMotion.scene(task?.closest("label")||task,0,"status");
       if(box&&document.activeElement===document.body){
         document.querySelector(root+' [data-task-id="'+CSS.escape(id)+'"]')?.focus({preventScroll:true});
       }
@@ -609,6 +611,7 @@
       save(timer,"focus",value,rev,current=>{
         if(linked)focusTasks.set(current.rev,linked);
         focus=current;session=JSON.parse(current.text);updateClock();
+        stationMotion.dial(out,!!session.until);
       });
     };
     record.onclick=()=>{
@@ -656,10 +659,12 @@
     filters.onclick=event=>{
       const target=event.target.closest("[data-filter]");
       if(!target)return;
+      if(target.getAttribute("aria-pressed")==="true")return;
       stationMotion.switchGroup(filters,()=>{
         for(const b of filters.children)b.setAttribute("aria-pressed",String(b===target));
         filters.nextElementSibling.dataset.tasks=target.dataset.filter;
         paintTaskList();
+        stationMotion.scene(filters.nextElementSibling,0,"filter");
       });
     };
     paintTaskList();
@@ -782,7 +787,9 @@
     ui.day=selected;
     if(monday(old)!==monday(day)){
       window.Work.render();
-      document.querySelector(".today-week [aria-pressed=true]")?.focus({preventScroll:true});return;
+      document.querySelector(".today-week [aria-pressed=true]")?.focus({preventScroll:true});
+      stationMotion.scene(document.querySelectorAll(".today-hero-text,.today-agenda"),day>old?1:-1,"date");
+      return;
     }
     const model=dayModel(s,day),content=heroContent(s,model);
     const strip=root.querySelector(".today-week");
@@ -799,6 +806,7 @@
     Object.assign(card.dataset,attrs.content.firstChild.dataset);
     const words=card.querySelector(".today-hero-text");
     words.innerHTML=heroText(content);
+    stationMotion.scene([words,root.querySelector(".today-agenda")],day>old?1:-1,"date");
   }
   function continueReading(s){
     const daily=s.desktopDaily||{},docs=new Map(s.docs.map(d=>[d.path,d]));
@@ -1146,7 +1154,15 @@
   document.addEventListener("input",searchInput);
   document.addEventListener("click",async event=>{
     const target=event.target.closest("#viewResults [data-folder]");
-    if(target){folder=target.dataset.folder;const out=document.querySelector("#viewResults");out.innerHTML=results(window.Work.state());out.querySelector("button")?.focus({preventScroll:true});return;}
+    if(target){
+      const direction=target.dataset.folder.length>folder.length?1:-1;
+      folder=target.dataset.folder;
+      const out=document.querySelector("#viewResults");
+      out.innerHTML=results(window.Work.state());
+      out.querySelector("button")?.focus({preventScroll:true});
+      stationMotion.scene(out,direction,"reader");
+      return;
+    }
     const button=event.target.closest("[data-view-action]");if(!button)return;
     const {viewAction:name,viewId:id}=button.dataset;
     const s=window.Work.state();
@@ -1170,7 +1186,9 @@
       try{
         await window.Work.api("/api/finals/review",op);
         reviewIntents.delete(key);
+        const from=stationReview.fraction();
         await window.Work.reload();
+        stationReview.feedback({term,id},from);
       }catch(error){
         if(error.status===409){reviewIntents.delete(key);try{await window.Work.reload();}catch{}}
         window.Work.toast(error.message);
@@ -1207,11 +1225,19 @@
       window.Work.modal("节次作息",`<div class="v-dialog-view">${schedule}${reference}</div>`);
       return;
     }
-    if(name==="week"){ui.week=id;window.Work.render();return;}
+    if(name==="week"){
+      const old=ui.week||monday(s.today);
+      ui.week=id;window.Work.render();
+      if(id!==old)stationMotion.scene(document.querySelector("#weekBoard"),id>old?1:-1,"week");
+      return;
+    }
     if(name==="calendarMode" || name==="evidence"){
       if(ui[name]===id)return;
       stationMotion.switchGroup(button.closest(".v-pills"),()=>{
+        const buttons=[...button.parentElement.querySelectorAll("button")];
+        const direction=buttons.indexOf(button)-buttons.findIndex(b=>b.getAttribute("aria-pressed")==="true");
         ui[name]=id;window.Work.render();
+        stationMotion.scene(document.querySelector(name==="calendarMode"?".v-cal-stack":".v-evidence-grid"),direction,"filter");
         return document.querySelector('#main [data-view-action="'+name+'"]')?.closest(".v-pills");
       });
       return;

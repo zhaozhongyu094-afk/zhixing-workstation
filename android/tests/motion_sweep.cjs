@@ -17,16 +17,20 @@ const snapshot={today:date,checked:stamp,captured:stamp,semester:"2026-09-07",fr
   unscheduled:[],changes:[],inbox:[],issues:[],wikiCatalog:[],plan:{study,finals,reviewed:date},
   desktopDaily:{study,activities,projects},diaryAvailable:true,finalsReview:{subjects:finals,term,reviewedOn:date},features:{workspace:true}};
 const base=path.resolve(__dirname,"../../static"),report=[];
+const content=process.argv.includes("--content");
 async function check(browser,phone,touch=phone){
   const p=await browser.newPage({viewport:phone?{width:390,height:844}:{width:1366,height:768},deviceScaleFactor:phone?2:1,isMobile:phone,hasTouch:touch});
   p.setDefaultTimeout(4500);
   const errors=[];
   p.on("pageerror",e=>errors.push(e.message));
-  await p.clock.setFixedTime(new Date(stamp));
+  // Freeze calendar data only. A virtual rAF cannot measure the compositor.
+  if(content)await p.addInitScript(now=>{Date.now=()=>now;},Date.parse(stamp));
+  else await p.clock.setFixedTime(new Date(stamp));
   const cdp=await p.context().newCDPSession(p);
-  const media=async reduced=>cdp.send("Emulation.setEmulatedMedia",{features:
+  const media=async (reduced,solid=false)=>cdp.send("Emulation.setEmulatedMedia",{features:
     ["prefers-reduced-transparency","prefers-reduced-motion","prefers-contrast","forced-colors"].map(name=>({
-      name,value:name==="forced-colors"?"none":reduced&&name==="prefers-reduced-motion"?"reduce":"no-preference"}))});
+      name,value:name==="forced-colors"?"none":
+      (reduced&&name==="prefers-reduced-motion" || solid&&name==="prefers-reduced-transparency")?"reduce":"no-preference"}))});
   await media(false);
   await p.addInitScript(()=>{
     window.StationDiary={show:()=>JSON.stringify({cards:[],entries:[]})};
@@ -49,6 +53,11 @@ async function check(browser,phone,touch=phone){
   if(phone)await p.evaluate(s=>showData(JSON.stringify(s)),snapshot);
   await p.waitForSelector(phone?".hero-record":".today-hero");
   await p.waitForFunction(()=>stationMotion.enabled());
+  if(content){
+    await require("./page_motion.cjs")(p,phone,media,report);
+    assert.deepEqual(errors,[]);
+    await p.close();return;
+  }
   const inventory=async(name,selector)=>{
     await p.waitForTimeout(240);
     const scope=p.locator(selector);
@@ -202,10 +211,10 @@ async function check(browser,phone,touch=phone){
 }
 (async()=>{
   const browser=await chromium.launch({channel:"msedge",headless:true});
-  try{await check(browser,true);await check(browser,false);await check(browser,false,true);}
+  try{await check(browser,true);await check(browser,false);if(!content)await check(browser,false,true);}
   finally{
     await browser.close();
     if(process.argv[3])fs.writeFileSync(process.argv[3],JSON.stringify(report,null,2));
-    console.log("Inspected",report.length,"views,",report.reduce((n,r)=>n+r.count,0),"press / cancel pairs");
+    if(content)console.log("Content transitions sampled:",report.length);else console.log("Inspected",report.length,"views,",report.reduce((n,r)=>n+r.count,0),"press / cancel pairs");
   }
 })().catch(e=>{console.error(e);process.exitCode=1;});

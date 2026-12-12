@@ -19,10 +19,13 @@ function chooseMode(group,name,mode){
  });
 }
 function choose(name,mode,{fresh=false}={}){
- const same=name===tab && (!mode || (name==="记录"?toolMode:projectMode)===mode);
+ const oldTab=tab,oldMode=tab==="记录"?toolMode:projectMode;
+ const heading=document.querySelector(".chrome-context h1"),oldTitle=heading.textContent;
+ const same=name===tab && (!mode || oldMode===mode);
  if(same && !fresh){window.scrollTo(0,0);return;}
  document.getElementById("position-info").textContent="";
  rememberPage();
+ stationMotion.stopWithin(main);
  if(name==="记录" && mode){
    if(mode==="focus" && !fresh && !localTools.until)focusSubjectKey="";
    toolMode=mode;
@@ -31,6 +34,11 @@ function choose(name,mode,{fresh=false}={}){
  tab=name;
  render();
  restoreWikiMark(fresh?null:pagePositions.get(pageKey()));
+ const modes=name==="记录"?["notes","diary","focus"]:["学习建议","期末复习","Wiki","项目列表"];
+ const direction=name!==oldTab?tabs.indexOf(name)-tabs.indexOf(oldTab):modes.indexOf(mode)-modes.indexOf(oldMode)||1;
+ if(heading.textContent!==oldTitle)stationMotion.scene(heading,direction,"title");
+ if(name!==oldTab)stationMotion.scene(main,direction,"page");
+ else if(!same || fresh)stationMotion.parts(main,direction,"reader");
 }
 tabs.forEach((name,i)=>{
  const b=btn("",()=>{
@@ -109,7 +117,7 @@ function restorePosition(mark){
  });
 }
 let positionTimer;
-function wikiNavigate(change,fragment){
+function wikiNavigate(change,fragment,back=false){
  const mark=wikiMark();
  rememberArticle(mark);
  const key=wikiLocation();
@@ -118,6 +126,7 @@ function wikiNavigate(change,fragment){
  change();render();
  const article=main.querySelector(".noteReader");
  if(!stationNotes.jump(article,fragment))restoreWikiMark(wikiPositions.get(wikiLocation()));
+ stationMotion.scene(article||main.querySelector(".wiki-list"),back?-1:1,"reader");
 }
 window.stationWikiBack=()=>{
  if(tab==="记录" && toolMode==="focus" && phoneReview(focusSubjectKey)){
@@ -131,6 +140,7 @@ window.stationWikiBack=()=>{
    studyReturn=null;wikiHistory=[];wikiRaw=false;
    tab=origin.tab;projectMode=origin.mode;render();
    restoreWikiMark(origin.mark);
+   if(!origin.course)stationMotion.scene(main,-1,"reader");
    if(origin.course){
      const row=stationItems.lookup(data,"events",origin.course);
      if(row&&!restricted()){
@@ -142,9 +152,9 @@ window.stationWikiBack=()=>{
    (trigger?.matches("button")?trigger:trigger?.querySelector(".record-link,.review-link"))?.focus({preventScroll:true});
    return true;
  }
- if(wikiHistory.length)wikiNavigate(()=>{wikiHistory.pop();wikiRaw=false;});
- else if(wikiQuery)wikiNavigate(()=>{wikiQuery="";wikiLimit=24;});
- else if(wikiFolder)wikiNavigate(()=>{wikiFolder=stationNotes.index(localDocs()).folders.get(wikiFolder)?.parent||"";});
+ if(wikiHistory.length)wikiNavigate(()=>{wikiHistory.pop();wikiRaw=false;},null,true);
+ else if(wikiQuery)wikiNavigate(()=>{wikiQuery="";wikiLimit=24;},null,true);
+ else if(wikiFolder)wikiNavigate(()=>{wikiFolder=stationNotes.index(localDocs()).folders.get(wikiFolder)?.parent||"";},null,true);
  else return false;
  return true;
 };

@@ -203,7 +203,9 @@ test("desktop today, note drafts, request identity, timetable, undo and layout",
     });
     await page.getByRole("button",{name:"保存修订"}).click();await page.getByText(/当前：另一端下一步.*我的：我的下一步/).waitFor();
     await page.getByRole("button",{name:"保留草稿，按当前版本核对"}).click();assert.equal(await page.locator('[name="time"]').inputValue(),"16:00");
-    await page.getByRole("button",{name:"保存修订"}).click();await page.getByRole("heading",{name:"正式收件"}).waitFor();
+    await page.getByRole("button",{name:"保存修订"}).click();
+    await page.locator("#dialog .record-edit").waitFor({state:"hidden"});
+    await page.getByRole("heading",{name:"正式收件"}).waitFor();
     assert.equal(changes[1].expectedRevision,2);assert.equal(changes[1].expectedView,"new");assert.deepEqual(changes[1].changes,{next:"我的下一步"});await escape();
 
     // A timer started from a task uses its absolute deadline. Stopping it does not automatically create a record.

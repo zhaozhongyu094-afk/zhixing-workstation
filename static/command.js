@@ -30,7 +30,7 @@
     stop();
     const dark=read('zhixing-theme',root.dataset.theme)!=='dark';
     remember('zhixing-theme',dark?'dark':'light');
-    if(!document.startViewTransition||!stationGlass.motion()||!e.detail){setTheme(dark);return;}
+    if(!document.startViewTransition||stationGlass.mode()==="static"||!stationGlass.motion()||!e.detail){setTheme(dark);return;}
     // Take the previous frame, switch the actual palette immediately and reveal the new frame.
     const {clientX:x,clientY:y}=e;
     const radius=Math.ceil(Math.hypot(Math.max(x,innerWidth-x),Math.max(y,innerHeight-y)));

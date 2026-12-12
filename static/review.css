@@ -8,8 +8,8 @@
 .review-count{font-size:.87rem;color:var(--mid)}
 .review-count strong{color:var(--fg);font-size:1.27rem;font-weight:640}
 .review-progress{display:block;width:100%;height:5px;appearance:none;border:0;background:var(--hover);border-radius:10px;overflow:hidden;margin:12px 0}
-.review-progress::-webkit-progress-bar{background:var(--hover)}
-.review-progress::-webkit-progress-value{background:var(--fg);border-radius:inherit}
+.review-progress i{display:block;width:100%;height:100%;border-radius:inherit;background:var(--fg);transform-origin:left center}
+@media(forced-colors:active){.review-progress i{background:Highlight;forced-color-adjust:none}}
 .review-board .review-caption,.review-empty,.review-links small{font-size:.86rem;color:var(--mid);line-height:1.65}
 .review-board .review-caption{margin-top:8px}
 .review-empty{padding:18px 0}

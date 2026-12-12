@@ -253,6 +253,7 @@
   }
   function courseSummary(e,s){
     const sourceIds=[...new Set(e.sources||[e.source])].filter(id=>s.sources[id]);
+    const study=e.id && s.plan?.items?.find(x=>x.origin==="study" && x.eventId===e.id && x.sourceAvailable && s.docs.some(d=>d.path===x.source));
     const canLocate=e.date>=boundary&&e.id&&clockRange(e);
     return `<p>${icon("time")}${e.date===s.today?"今天":esc(e.date)+" 周"+weekday(e.date)}　${esc(clockRange(e)||period(e))}</p>
       <p>${icon("pin")}${esc(e.place||"地点待核")}</p>
@@ -262,6 +263,7 @@
       <div class="course-links">
         ${canLocate?`<button class="v-button" ${action("locate",e.id)}>${icon("calendar")}定位课表</button>`:""}
         ${sourceIds.length?src(sourceIds[0],"查看资料"):""}
+        ${study?docLink("学习依据",study.source):""}
       </div>`;
   }
   function courseFacts(e,s){
@@ -469,18 +471,31 @@
     const rows=snapshot.entries;
     let focus=rows.find(r=>r.id==="focus");
     let session=focus?.text?JSON.parse(focus.text):{until:0,duration:1500,focusCount:0,finished:false};
+    if(task?.subjectKey && session.until && focusTasks.get(focus.rev)?.subjectKey!==task.subjectKey){
+      window.Work.toast("已有专注进行中，请先在随手记与专注中结束本轮。");
+      return;
+    }
     const notes=rows.filter(r=>r.id.startsWith("note:") && r.text!=null).reverse();
     window.Work.modal("随手记与专注",'<form class="task-form" id="shared-note"><label>随手记<input required maxlength="240" name="title"></label><button class="v-button">保存</button></form><div id="shared-list" class="task-list"></div>'+
       '<h3>专注</h3><p id="shared-clock"></p><button class="v-button" id="shared-timer"></button> <button class="v-button" id="focus-record" hidden>保存本轮记录</button><p id="shared-feedback" role="status"></p>',{push:!!task});
     const form=document.querySelector("#shared-note"),list=document.querySelector("#shared-list"),feedback=document.querySelector("#shared-feedback");
     const timer=document.querySelector("#shared-timer"),out=document.querySelector("#shared-clock"),record=document.querySelector("#focus-record");
+    if(task?.subjectKey){
+      const section=document.createElement("section");
+      section.className="review-session";
+      const heading=document.createElement("h3");
+      heading.textContent=task.title;
+      const label=out.previousElementSibling;
+      form.before(section);
+      section.append(label,heading,out,timer,record);
+    }
     const dirty=new Set();
     let saving=0,polling=false,ticks=0;
     function updateClock(){
       const remaining=session.until-Date.now();
       const linked=focusTasks.get(focus?.rev)||(!session.until&&!session.finished?task:null);
       const phase=remaining>0?new Date(remaining).toISOString().slice(14,19):session.until>0?"时间已到":session.finished?"本轮已结束":"待开始";
-      out.textContent=(linked?linked.title+" · ":"")+phase;
+      out.textContent=(linked && (!task?.subjectKey || linked.subjectKey!==task.subjectKey)?linked.title+" · ":"")+phase;
       timer.textContent=session.until>0?(remaining>0?"结束专注":"完成本轮"):"开始 25 分钟";
       record.hidden=!session.finished||!focus?.rev||focusRecords.get(focus.rev)?.saved===true||notes.some(n=>n.id===focusNoteId(focus.rev));
     }
@@ -603,7 +618,7 @@
       if(!focusRecords.has(rev))focusRecords.set(rev,{id:focusNoteId(rev),day:window.Work.state().today});
       const receipt=focusRecords.get(rev);
       const value={title:linked?"专注记录 · "+linked.title:"专注记录",done:false,due:"",focusDay:receipt.day};
-      if(linked)Object.assign(value,{itemId:linked.id,itemDomain:"tasks",itemTitle:linked.title});
+      if(linked?.id)Object.assign(value,{itemId:linked.id,itemDomain:"tasks",itemTitle:linked.title});
       save(record,receipt.id,value,0,current=>{
         receipt.saved=true;if(!list.children.length)list.textContent="";
         showNote(current,true);updateClock();
@@ -935,21 +950,55 @@
       });
     }
   }
-  function finalsSection(review){
-    const rows=review?.subjects||[];
-    const note=[review?.issue,review?.reviewedOn?"最近有效核对 "+review.reviewedOn:"尚无有效期末包"].filter(Boolean).join(" · ");
-    const cards=rows.map(r=>{
-      const exam=[r.examDate,r.examTime,r.examEnd?"至 "+r.examEnd:"",r.place].filter(Boolean).join(" ");
-      return '<article class="v-card v-subject" data-finals-subject="'+esc(r.id)+'"><small>'+esc(r.kind)+'</small><h3>'+esc(r.title)+'</h3>'+
-        '<p>'+esc(r.action)+'</p><p>考核安排 · '+esc(exam||"待核")+'</p>'+
-        (r.reviewDate?'<p>建议复习日 · '+esc(r.reviewDate)+'</p>':'')+
-        (r.scope.length?'<details><summary>范围与要求</summary><ul>'+r.scope.map(x=>'<li>'+esc(x)+'</li>').join("")+'</ul></details>':'')+
-        '<div class="v-sources">'+docLink("Wiki 来源",r.source)+(r.detailSource?docLink("范围底稿",r.detailSource):"")+
-        (r.templateUrl?'<a class="v-link" target="_blank" rel="noopener noreferrer" href="'+esc(r.templateUrl)+'">老师原模板 ↗</a>':"")+'</div>'+
-        (readOnlyPreview()?'<p>'+(r.reviewed?'已复习':'尚未标记复习')+'</p>':'<button class="v-button" '+action("finalReview",r.id)+' aria-pressed="'+Boolean(r.reviewed)+'">'+(r.reviewed?"已复习 · 撤销":"标记已复习")+'</button>')+'</article>';
+  let reviewTarget="";
+  function reviewRows(s){
+    return (s.finalsReview?.subjects||[]).map(r=>({...r,term:s.finalsReview.term}));
+  }
+  function openReview(id){
+    const row=reviewRows(window.Work.state()).find(r=>stationReview.key(r)===id);
+    if(!row)return window.Work.toast("科目已变更，请刷新后再试。");
+    stationReview.select(row);
+    reviewTarget=id;
+    window.Work.go("study");
+  }
+  function mountReviews(s,main){
+    const host=main.querySelector(".review-board"),home=main.querySelector(".today-reading");
+    if(!host&&!home)return;
+    const rows=reviewRows(s);
+    if(home){
+      const slot=document.createElement("div");
+      stationReview.shortcut(slot,rows,s.today,row=>openReview(stationReview.key(row)));
+      if(slot.firstChild)home.querySelector(".today-books").before(slot.firstChild);
+    }
+    if(!host)return;
+    const info=s.finalsReview||{},preview=readOnlyPreview();
+    stationReview.mount(host,rows,{
+      today:s.today,
+      caption:[info.issue,info.reviewedOn?"核对于 "+info.reviewedOn:"",preview?"只读预览":""].filter(Boolean).join(" · "),
+      empty:info.reviewedOn?"当前没有需要复习的科目。":"暂未读到有效期末清单。",
+      sources:r=>[["查看依据",r.source],["范围底稿",r.detailSource]]
+        .filter(([,path])=>path && s.docs.some(d=>d.path===path))
+        .map(([label,path])=>({label,open:()=>window.Work.doc(path).catch(e=>window.Work.toast(e.message))})),
+      focus:preview?null:r=>sharedNotebook(null,{title:r.title,subjectKey:stationReview.key(r)})
+        .catch(()=>window.Work.toast("专注状态暂不可用。")),
+      status(r,actions){
+        if(preview || !Number.isInteger(r.reviewRev))return;
+        const b=document.createElement("button");
+        Object.assign(b.dataset,{viewAction:"finalReview",viewId:r.id,term:r.term,revision:r.reviewRev});
+        b.setAttribute("aria-pressed",String(!!r.reviewed));
+        b.textContent=r.reviewed?"已复习 · 撤销":"标记已复习";
+        actions.append(b);
+      }
     });
-    return '<section class="v-section" data-scope="exam">'+heading("期末复习 · 全科")+'<p class="v-note">'+esc(note)+'</p><div class="v-subjects">'+
-      (cards.join("")||empty(review?.reviewedOn?"这份期末清单没有活跃科目。":"暂未读到有效期末清单。"))+'</div></section>';
+    if(reviewTarget){
+      reviewTarget="";
+      main.querySelector('.section-filters [data-filter="exam"]')?.click();
+      requestAnimationFrame(()=>{
+        if(!host.isConnected)return;
+        window.scrollTo(0,0);
+        host.querySelector('.review-subject[aria-pressed=true]')?.focus({preventScroll:true});
+      });
+    }
   }
   function study(s){
     const records=learningRecords(s);
@@ -983,7 +1032,7 @@
       ${dailyLearning(s)}
       <section class="v-section" data-scope="week">${heading("未来 7 天 · 建议草稿",plan.reviewSource?docLink("查看核对记录",plan.reviewSource):"")}
       <p class="v-note">${plan.fromDay&&plan.throughDay?esc(plan.fromDay)+" 至 "+esc(plan.throughDay)+"。":""}可按实际进度选做。</p><div class="v-subjects">${(plan.items||[]).map(p=>planCard(p,"下一步")).join("")||empty("暂无可用的课程、待办或学习资料。")}</div></section>
-        ${finalsSection(s.finalsReview)}
+        <section class="v-section review-board" data-scope="exam"></section>
         <section class="v-section" data-scope="week">${heading("近期目标 · 草稿")}<div class="v-subjects">${(plan.goals||[]).map(p=>planCard(p,"预期成果")).join("")||empty("暂缺可核对的目标来源。")}</div></section>
       <section class="v-section" data-scope="work">${heading("学习证据",link("查看进度摘要",progressPath))}
       <div class="v-pills v-filters">${tagOptions.map(t=>`<button ${action("evidence",t)} aria-pressed="${ui.evidence===t}">${t}</button>`).join("")}</div>
@@ -1120,7 +1169,8 @@
     if(name==="finalReview"){
       if(readOnlyPreview())return;
       const subject=s.finalsReview?.subjects.find(x=>x.id===id);
-      if(!subject||!Number.isInteger(subject.reviewRev))return;
+      if(!button.isConnected || !subject || !Number.isInteger(subject.reviewRev) ||
+        button.dataset.term!==s.finalsReview.term || +button.dataset.revision!==subject.reviewRev)return;
       const term=s.finalsReview.term,key=term+"/"+id;
       if(reviewWrites.has(key))return;
       const op=retryableWrite(reviewIntents,key,{term,id,baseRev:subject.reviewRev,reviewed:button.getAttribute("aria-pressed")!=="true"});
@@ -1193,5 +1243,5 @@
     selectDay(window.Work.state(),to,false);
     document.querySelector(".today-week [aria-pressed=true]")?.focus({preventScroll:true});
   });
-  window.Views = {refreshReading,refreshCourse,eventDetails,openRecord,sharedNotebook,manageTasks,locateCourse,diary:()=>"",home,calendar,mountCalendar,study,club,knowledge,refreshSearch,resumeSearch,traceChart};
+  window.Views = {openReview,reviewRows,mountReviews,refreshReading,refreshCourse,eventDetails,openRecord,sharedNotebook,manageTasks,locateCourse,diary:()=>"",home,calendar,mountCalendar,study,club,knowledge,refreshSearch,resumeSearch,traceChart};
 })();

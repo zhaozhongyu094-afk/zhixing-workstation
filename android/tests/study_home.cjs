@@ -76,6 +76,78 @@ async function check() {
     await has("当前快照未提供可定位的依据文档");await lacks("新的学习事实");
     await show({...packet,plan:{...plan,study:[{...card,sourceRef:"X:/fixture/wiki-note.md"}]}});
     assert.equal(await page.getByRole("button",{name:/查看依据/}).count(),0);await lacks("X:/fixture/");
+    // Same name, separate records. Navigation, reading and focus never write a review.
+    const subject={term:"2026-2027-1",title:"数学基础",origin:"finals",action:"复做错题",sourceRef:ref,reviewDate:"2026-12-03"};
+    const finals=[{...subject,id:"b",examDate:"2026-12-19"},{...subject,id:"a",examDate:null,scope:["只给甲的范围"]}];
+    const fixture={...packet,features:{workspace:true},plan:{...plan,finals}};
+    await page.evaluate(()=>{
+      window.changes36=[];window.rows36=[];
+      window.StationWorkspace={read:()=>JSON.stringify({entries:rows36}),save:(id,text,rev)=>{
+        changes36.push([id,text,rev]);rows36=[...rows36.filter(r=>r.id!==id),{id,text,rev:rev+1}];return true;
+      }};
+    });
+    const linkedCourse={id:"course",date:"2026-12-03",kind:"理论课",title:"基础课",start:"09:00",end:"09:45",place:"A室"};
+    await show({...fixture,events:[linkedCourse],plan:{...fixture.plan,weekly:[{...card,eventId:linkedCourse.id}]}});
+    await main.locator(".hero-record").click();
+    await page.getByText("学习依据",{exact:true}).click();
+    await has("证据样例正文");
+    await main.getByText("‹ 返回课程",{exact:true}).click();
+    await page.locator("dialog[open]").getByText("A室",{exact:true}).waitFor();
+    await page.evaluate(()=>closeStationSheet(false));
+    await show(fixture);
+    await page.locator("#lookup").click();
+    await page.locator("dialog[open] input").first().fill("数学基础");
+    await page.locator('[data-hit="review/2026-2027-1/a"]').click();
+    await has("只给甲的范围");
+    await main.locator(".review-link").click();
+    await has("证据样例正文");
+    await page.evaluate(()=>window.stationWikiBack());
+    await has("只给甲的范围");
+    await page.evaluate(()=>window.stationWikiBack());
+    await page.locator('dialog[open] [data-hit="review/2026-2027-1/a"]').waitFor();
+    await page.evaluate(()=>closeStationSheet(false));
+    await main.locator(".review-shortcut").click();
+    const pick=id=>main.locator('[data-subject-key="2026-2027-1/'+id+'"]');
+    await pick("a").click();await has("只给甲的范围");
+    const detail=main.locator(".review-detail");
+    assert.match(await detail.innerText(),/考核日期待核/);
+    assert.match(await detail.innerText(),/2026-12-03/);
+    await detail.getByText("查看依据",{exact:true}).click();
+    await has("证据样例正文");
+    await main.getByText("‹ 返回期末复习",{exact:true}).click();
+    await has("只给甲的范围");
+    await main.locator(".review-filters button").nth(1).click();
+    await main.locator(".review-start").click();
+    await main.getByText(/回到复习/).click();
+    assert.equal(await main.locator(".review-filters button").nth(1).getAttribute("aria-pressed"),"true");
+    await has("只给甲的范围");
+    assert.deepEqual(await page.evaluate(()=>changes36),[]);
+    await detail.getByText("标记已复习").click();
+    await main.locator(".review-filters button").last().click();
+    assert.equal(await main.locator(".review-subject").count(),1);
+    await detail.getByText("已复习 · 撤销").click();
+    await has("还没有标记已复习的科目");
+    assert.deepEqual(await page.evaluate(()=>changes36),[["review:2026-2027-1/a","true",0],["review:2026-2027-1/a","false",1]]);
+    await main.getByText("查看全部",{exact:true}).click();
+    await pick("b").click();
+    await show({...fixture,plan:{...plan,finals:[{...finals[0],examDate:"2026-12-22"}]}});
+    await detail.getByText(/2026-12-22/).waitFor();
+    await page.evaluate(()=>{
+      window.rows36=["a","b"].map(id=>({id:"review:2026-2027-1/"+id,text:"true",rev:3}));
+      stationWorkspaceUpdated();
+    });
+    await home.click();
+    await has("已全部复习");
+    await main.locator(".review-shortcut").click();
+    await show({...fixture,features:{}});
+    await has("只读");await lacks("标记已复习");
+    await show({...packet,plan:{items:[{title:"期末 · 兼容科目",reason:"旧版说明"}]}});
+    await has("旧版说明");await lacks("标记已复习");
+    await show(fixture);
+    await main.locator(".review-start").click();
+    await sync("",false,"revoked");await lacks("数学基础");
+    await sync("",false);
+    await home.click();
     await show(packet);
     await page.evaluate(()=>{window.testDocs=[];window.onWikiSynced();});
     await has("依据文档尚未保存在手机上");assert.equal(await page.getByRole("button",{name:/查看依据/}).count(),0);
@@ -173,7 +245,7 @@ async function check() {
     await page.evaluate(()=>finishWrite());
     assert.equal(await composer.inputValue(),"另外一天的草稿");
     assert.deepEqual(errors,[]);
-    console.log("Android study home passed: actions, criteria, authorized offline references, both return paths, review states, sync, offline, legacy cache, midnight and catalog removal.");
+    console.log("Android study home passed: review filters, search returns, course references, manual progress, permissions, sync, legacy cache, midnight and catalog removal.");
   } finally {
     await browser.close();
   }

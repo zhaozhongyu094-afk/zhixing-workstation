@@ -257,6 +257,24 @@ test("desktop today, note drafts, request identity, timetable, undo and layout",
     const review=page.locator('[data-view-action="finalReview"]');await review.click();await page.waitForFunction(()=>!document.querySelector('[data-view-action="finalReview"]').disabled);
     await review.click();await page.getByRole("button",{name:"已复习 · 撤销"}).waitFor();
     assert.equal(reviews.length,2);assert.ok(reviews[0].opId);assert.deepEqual(reviews[0],reviews[1]);
+    const peer={...subject,id:"other",reviewed:false,action:"复做错题",examDate:"2026-12-20",reviewDate:"2026-12-17",reviewRev:0};
+    data.finalsReview.subjects.push(peer);
+    await page.evaluate(()=>Work.reload());
+    await page.keyboard.press("Control+k");
+    await page.locator("#commandField").fill("复做错题");
+    await page.locator('[data-result-key="review:2026-2027-1/other"]').click();
+    await page.locator('[data-finals-subject="other"]').waitFor();
+    await page.locator(".review-start").click();
+    await page.locator(".review-session #shared-timer").waitFor();
+    await escape();
+    assert.equal(reviews.length,2);
+    await page.locator(".review-filters button").last().click();
+    assert.equal(await page.locator(".review-subject").count(),1);
+    assert.equal(await page.locator(".review-detail").getAttribute("data-finals-subject"),"circuits");
+    await page.locator(".review-filters button").first().click();
+    await page.evaluate(()=>Work.go("home"));
+    await page.locator(".review-shortcut").click();
+    await page.locator('[data-finals-subject="other"]').waitFor();
 
     const devices=[{id:"aaaa1111",name:"同名手机",state:"active"},{id:"bbbb2222",name:"同名手机",state:"active"}],revoke=[];
     await page.route("**/api/devices",r=>{const op=r.request().postDataJSON();if(op.action==="revoke"){revoke.push(op.id);devices.find(d=>d.id===op.id).state="revoked";}

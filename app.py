@@ -1,4 +1,5 @@
 """Personal workstation. Run with python app.py, or double-click the Windows shortcut."""
+import hashlib
 import json
 import mimetypes
 import os
@@ -140,6 +141,12 @@ def current_state(force, *, desktop=False):
     conflicts(result["events"])
     result["plan"]=learning_plan.suggestions(result, stamp[11:16], packet)
     result["plan"]["finals"]=[dict(row,origin="finals",term=finals["term"]) for row in finals["subjects"]]
+    paths = {doc["path"] for doc in result.get("docs", [])}
+    for row in result["plan"]["finals"]:
+        for name in ("source", "detailSource"):
+            path = row.get(name)
+            if path and path in paths and path.startswith("wiki/") and path.endswith(".md"):
+                row[name+"Ref"] = hashlib.sha256(path.encode("utf8")).hexdigest()
     return result
 
 
@@ -400,7 +407,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(200,row[0].encode("utf8"),"text/plain; charset=utf-8")
         static = {"/":"index.html"}
         static.update({"/"+name:name for name in ("workstation.css","workstation.js","mark.svg",
-                                                  "today.css","warm.css","command.js","agenda.js","position.js",
+                                                  "today.css","warm.css","command.js","agenda.js","position.js","review.js","review.css",
                                                   "views.js","views.css","projects.js","projects.css","zglass.css","timetable.js","timetable.css","notereader.js","notereader.css",
                                                   "diary.js","diary.css","reader-vendor/markdown-it.min.js","reader-vendor/temml.min.js",
                                                   "reader-vendor/temml.css","reader-vendor/Temml.woff2")})

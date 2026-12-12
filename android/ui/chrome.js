@@ -14,7 +14,7 @@ window.stationChrome = (() => {
   let drag=null,suppressDockClick=false;
   function releaseDock(event){
     if(!drag || (event?.pointerId!=null && event.pointerId!==drag.id))return;
-    const {id,tracking,bounds,first,step}=drag;
+    const {id,tracking,bounds,first,step,grab}=drag;
     const commit=tracking && event?.type==="pointerup" &&
       event.clientX>=bounds.left && event.clientX<bounds.right &&
       event.clientY>=bounds.top && event.clientY<bounds.bottom;
@@ -23,8 +23,9 @@ window.stationChrome = (() => {
     dock.querySelector(".over")?.classList.remove("over");
     dockLens.classList.remove("tracking");
     dockLens.style.removeProperty("transform");
+    dock.style.removeProperty("--drag-index");
     if(commit){
-      const index=Math.max(0,Math.min(dockTabs.length-1,Math.round((event.clientX-first)/step)));
+      const index=Math.max(0,Math.min(dockTabs.length-1,Math.round((event.clientX-grab-first)/step)));
       const target=dockTabs[index];
       if(target.getAttribute("aria-pressed")!=="true")target.click();
     }
@@ -51,7 +52,8 @@ window.stationChrome = (() => {
     }
     const offset=Math.max(0,Math.min(drag.step*(dockTabs.length-1),event.clientX-drag.first-drag.grab));
     dockLens.style.transform="translateX("+offset+"px)";
-    const index=Math.max(0,Math.min(dockTabs.length-1,Math.round((event.clientX-drag.first)/drag.step)));
+    dock.style.setProperty("--drag-index",String(offset/drag.step));
+    const index=Math.round(offset/drag.step);
     if(drag.over!==index){
       dockTabs[drag.over]?.classList.remove("over");dockTabs[index].classList.add("over");drag.over=index;
     }

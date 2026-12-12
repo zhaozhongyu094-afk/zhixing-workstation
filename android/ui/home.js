@@ -95,6 +95,10 @@ function homeLead(day,clock){
    node("span",t.title,b);node("small",t.focusDay===day?"今日重点":t.due||"查看",b,"muted");
  });
  if(rows.length>3)glassButton("查看全部待办",()=>choose("事项"),picks);
+ const reviews=node("div",null,main);
+ stationReview.shortcut(reviews,phoneReviewRows(),day,r=>openPhoneReview(stationReview.key(r)));
+ if(reviews.firstChild)picks.before(reviews.firstChild);
+ reviews.remove();
  readingShortcut(main);
  studySection(day,node("section",null,main,"study-block"),true);
  const actions=node("div",null,main,"shortcuts");

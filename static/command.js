@@ -107,6 +107,11 @@
           if(score<5)out.push({type,group,glyph,title,sub,id,row,score});
         }
       }
+      for(const row of Views.reviewRows(state)){
+        const id=stationReview.key(row),name=lower(row.title),sub=stationReview.hint(row);
+        const score=name===term?0:name.includes(term)?2:lower(detail(sub,row.action,"期末复习")).includes(term)?3:5;
+        if(id && score<5)out.push({type:'review',group:'期末复习',id,title:row.title,sub,score,glyph:'book'});
+      }
       for(const row of notes||[]){
         if(!row.id?.startsWith('note:')||!row.text)continue;
         let value;try{value=JSON.parse(row.text);}catch{continue;}
@@ -190,6 +195,7 @@
       if(r.type==='retry'){load(true);field.focus();return;}
       const runSerial=serial;locked=true;chosen=ident(r);
       try{
+        if(r.type==='review'){Views.openReview(r.id);return;}
         if(r.type==='shortcut'){
           if(r.id==='quick')await quick();else if(r.id==='manage')Views.manageTasks();else w.go(r.id);
         }else if(r.type==='note'){

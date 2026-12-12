@@ -175,3 +175,17 @@ html:has(#dialog:modal){overflow:hidden}
 @media(max-width:320px){
   #dialog:has(#dialogSearch:not([hidden])) #dialogTitle{margin-inline:0;padding-top:50px}
 }
+
+/* Keep the subject and its actions in view alongside the section switcher. */
+#main[data-page=study] .section-filters{background:var(--hover);width:fit-content;max-width:100%;border-radius:25px;padding:4px;gap:3px;margin:0}
+#main[data-page=study] .section-filters button{border:0;min-height:44px;background:transparent;color:var(--mid)}
+#main[data-page=study] .section-filters [aria-pressed=true]{background:var(--paper);color:var(--fg);box-shadow:0 1px 3px #2017071c;font-weight:600}
+@media(hover:hover){
+  #main[data-page=study] .section-filters [aria-pressed=false]:hover{color:var(--fg);text-decoration:underline;text-underline-offset:4px}
+}
+@media(min-width:1120px){
+  #main[data-page=study] .v-root{grid-template-columns:minmax(0,1fr) auto;align-items:center}
+  #main[data-page=study] .v-root>:not(.v-page-title,.section-filters){grid-column:1/-1}
+  #main[data-page=study] .v-section.review-board .review-caption{margin-top:6px}
+}
+@media(forced-colors:active){#main[data-page=study] .section-filters [aria-pressed=true]{outline:2px solid Highlight}}

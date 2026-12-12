@@ -14,7 +14,10 @@ function choose(name,mode,{fresh=false}={}){
  if(same && !fresh){window.scrollTo(0,0);return;}
  document.getElementById("position-info").textContent="";
  rememberPage();
- if(name==="记录" && mode)toolMode=mode;
+ if(name==="记录" && mode){
+   if(mode==="focus" && !fresh && !localTools.until)focusSubjectKey="";
+   toolMode=mode;
+ }
  if(name==="学习" && mode)projectMode=mode;
  tab=name;
  render();
@@ -108,7 +111,10 @@ function wikiNavigate(change,fragment){
  if(!stationNotes.jump(article,fragment))restoreWikiMark(wikiPositions.get(wikiLocation()));
 }
 window.stationWikiBack=()=>{
- if(searchOrigin && !sheet.open && !(tab==="学习"&&projectMode==="Wiki"&&wikiHistory.length>1)){backToHits();return true;}
+ if(tab==="记录" && toolMode==="focus" && phoneReview(focusSubjectKey)){
+   openPhoneReview(focusSubjectKey,true);return true;
+ }
+ if(searchOrigin && !sheet.open && !(studyReturn && tab==="学习" && projectMode==="Wiki") && !(tab==="学习"&&projectMode==="Wiki"&&wikiHistory.length>1)){backToHits();return true;}
  if(tab!=="学习"||projectMode!=="Wiki")return false;
  if(studyReturn && wikiHistory.length===1){
    const origin=studyReturn;
@@ -116,8 +122,15 @@ window.stationWikiBack=()=>{
    studyReturn=null;wikiHistory=[];wikiRaw=false;
    tab=origin.tab;projectMode=origin.mode;render();
    restoreWikiMark(origin.mark);
+   if(origin.course){
+     const row=stationItems.lookup(data,"events",origin.course);
+     if(row&&!restricted()){
+       if(searchOrigin)searchOrigin.nested=true;
+       showRecord(itemRecord("events",row));
+     }
+   }
    const trigger=[...main.querySelectorAll("[data-study-id]")].find(n=>n.dataset.studyId===origin.id);
-   (trigger?.matches("button")?trigger:trigger?.querySelector(".record-link"))?.focus({preventScroll:true});
+   (trigger?.matches("button")?trigger:trigger?.querySelector(".record-link,.review-link"))?.focus({preventScroll:true});
    return true;
  }
  if(wikiHistory.length)wikiNavigate(()=>{wikiHistory.pop();wikiRaw=false;});
@@ -136,9 +149,9 @@ function openWiki(){
  studyReturn=null;wikiHistory=[];wikiQuery="";wikiLimit=24;
  choose("学习","Wiki",{fresh:true});
 }
-function openSourceNote(path,id="resume/"+path){
+function openSourceNote(path,id="resume/"+path,course=""){
  if(!localDocs().some(doc=>doc.path===path))return;
- studyReturn={tab,mode:projectMode,mark:wikiMark(),id};
+ studyReturn={tab,mode:projectMode,mark:wikiMark(),id,course};
  wikiHistory=[path];wikiQuery="";wikiRaw=false;
  choose("学习","Wiki",{fresh:true});
 }

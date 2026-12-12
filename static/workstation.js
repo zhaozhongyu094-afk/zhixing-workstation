@@ -826,8 +826,15 @@
     const labels={week:'近期安排',exam:'期末复习',work:'进度与记录',active:'当前项目',past:key==='club'?'历史通知':'历史项目'};
     const group=document.createElement('div');
     group.className='section-filters';group.setAttribute('role','group');group.setAttribute('aria-label','筛选'+pages[key][0]);
+    const title=key==="study" && main.querySelector(".v-page-title h1");
+    const original=title?.textContent;
     function select(id){
       facets.set(key,id);
+      if(title){
+        title.textContent=labels[id]||original;
+        const sub=title.parentElement.querySelector("p");
+        if(sub)sub.hidden=id==="exam";
+      }
       for(const item of group.children)item.setAttribute('aria-pressed',String(item.dataset.filter===id));
       for(const row of rows){
         row.hidden=!!id&&row.dataset.scope!==id;
@@ -877,6 +884,7 @@
     main.dataset.page=key;
     main.innerHTML=key==='projects' ? window.Projects.page(state) : window.Views[key](state);
     mountFilters(key,main);
+    window.Views.mountReviews(state,main);
     if(key==='knowledge' && !same)window.Views.resumeSearch();
     if(key==='calendar')window.Views.mountCalendar(state);
     for(const summary of main.querySelectorAll('details>summary')){
@@ -885,7 +893,7 @@
     if(scroll && main.querySelector('.tt-scroll'))main.querySelector('.tt-scroll').scrollLeft=scroll;
     if(mark)restoreList(main,mark);
     if(oldControl){
-      const attrs=oldControl.getAttributeNames().filter(k=>k.startsWith('data-'));
+      const attrs=oldControl.getAttributeNames().filter(k=>k.startsWith('data-') && k!=='data-revision');
       const selector=attrs.map(k=>'['+k+'="'+CSS.escape(oldControl.getAttribute(k))+'"]').join('');
       const label=oldControl.getAttribute('aria-label');
       const target=(label && main.querySelector('[aria-label="'+CSS.escape(label)+'"]')) || main.querySelector(selector);

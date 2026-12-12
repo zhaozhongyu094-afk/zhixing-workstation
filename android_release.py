@@ -1,28 +1,18 @@
 """Opt-in automatic Android delivery for the owner's installation and its worktrees."""
 import os
 from pathlib import Path
-import subprocess
 import time
 from urllib.error import HTTPError
 from xml.etree import ElementTree
+
+import release_owner
 
 ROOT = Path(__file__).resolve().parent
 OPT_IN = "zhixing-android-auto-v1"
 
 
 def installation():
-    from workstation_paths import LOCAL_PATHS
-    root = Path(LOCAL_PATHS.get("stationRoot", ROOT)).resolve()
-    marker = root / "发布包/安卓软件更新/auto-publish.enabled"
-    if not marker.is_file() or marker.read_text(encoding="utf8").strip() != OPT_IN:
-        return None
-    if ROOT != root:
-        common = subprocess.check_output(
-            ["git", "-C", str(ROOT), "rev-parse", "--path-format=absolute", "--git-common-dir"],
-            encoding="utf8").strip()
-        if Path(common).resolve() != (root / ".git").resolve():
-            return None
-    return root
+    return release_owner.installation(ROOT, "安卓软件更新/auto-publish.enabled", OPT_IN)
 
 
 def check_version(candidate, previous):
@@ -110,14 +100,6 @@ def after_build(apk):
         return False
     ns = "{http://schemas.android.com/apk/res/android}"
     metadata = ElementTree.parse(ROOT / "android/AndroidManifest.xml").getroot().attrib
-    # The OS releases the byte-range lock even if the build process is interrupted.
-    import msvcrt
-    with (root / "发布包/安卓软件更新/.publish.lock").open("a+b") as lock:
-        lock.seek(0)
-        msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
-        try:
-            deliver(root, Path(apk), int(metadata[ns+"versionCode"]), metadata[ns+"versionName"])
-        finally:
-            lock.seek(0)
-            msvcrt.locking(lock.fileno(), msvcrt.LK_UNLCK, 1)
+    with release_owner.publishing(root / "发布包/安卓软件更新"):
+        deliver(root, Path(apk), int(metadata[ns+"versionCode"]), metadata[ns+"versionName"])
     return True

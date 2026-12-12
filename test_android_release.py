@@ -29,9 +29,9 @@ class AndroidDeliveryTests(unittest.TestCase):
         with patch.object(workstation_paths, "LOCAL_PATHS", {"stationRoot":str(self.root)}):
             self.assertIsNone(auto.installation())
             (self.mobile/"auto-publish.enabled").write_text(auto.OPT_IN, encoding="utf8")
-            with patch.object(auto.subprocess,"check_output",return_value=str(self.root / "other")):
+            with patch("release_owner.subprocess.check_output",return_value=str(self.root / "other")):
                 self.assertIsNone(auto.installation())
-            with patch.object(auto.subprocess,"check_output",return_value=str(self.root / ".git")):
+            with patch("release_owner.subprocess.check_output",return_value=str(self.root / ".git")):
                 self.assertEqual(auto.installation(),self.root)
 
     def test_signature_and_delivery_before_promotion_and_duplicate_skip(self):

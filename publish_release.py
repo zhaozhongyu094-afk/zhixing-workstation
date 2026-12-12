@@ -63,20 +63,37 @@ def publish(exe,apk,channel=updates.CHANNEL,build=updates.BUILD,version=updates.
         (temp/"release.json").write_bytes(manifest);os.replace(temp/"release.json",channel/"release.json")
 
 
-if __name__=="__main__":
+def main():
     parser=argparse.ArgumentParser()
-    parser.add_argument("--windows",type=Path,default=updates.ROOT/"发布包/待发布/知行工作站.exe")
-    parser.add_argument("--android",type=Path,default=updates.ROOT/"安卓/知行工作站.apk")
-    parser.add_argument("--android-only",action="store_true",help="仅发布安卓，已开启自动推送的工作站同时同步到软件更新")
+    parser.add_argument("--windows",type=Path,help="验收通过的可写 Windows 程序")
+    parser.add_argument("--android",type=Path,help="验收通过的签名 APK")
+    mode=parser.add_mutually_exclusive_group()
+    mode.add_argument("--android-only",action="store_true",help="仅发布安卓，不触发桌面更新")
+    mode.add_argument("--both",action="store_true",help="本机双端发布，自动构建或复用同版本 Windows 程序")
     args=parser.parse_args()
-    if args.android_only:
+    import windows_release
+    apk=args.android or updates.ROOT/"安卓/知行工作站.apk"
+    if args.android_only or args.both:
         from android_release import after_build
-        if after_build(args.android):
-            raise SystemExit(0)
+        if args.both and windows_release.installation() is None:
+            parser.error("本机未启用 Windows 自动更新")
+        if after_build(apk):
+            if args.both and not windows_release.deliver(exe=args.windows):
+                raise ValueError("安卓已推送，桌面版本号不同，未更新 Windows")
+            return
+        if args.both:
+            parser.error("本机未启用安卓自动推送")
         import xml.etree.ElementTree as ET
         manifest=ET.parse(updates.ROOT/"android/AndroidManifest.xml").getroot()
         ns="{http://schemas.android.com/apk/res/android}"
-        publish(None,args.android,updates.MOBILE_CHANNEL,int(manifest.attrib[ns+"versionCode"]),manifest.attrib[ns+"versionName"])
+        publish(None,apk,updates.MOBILE_CHANNEL,int(manifest.attrib[ns+"versionCode"]),manifest.attrib[ns+"versionName"])
+    elif windows_release.installation() is not None:
+        if not windows_release.deliver(args.android, args.windows):
+            raise ValueError("未找到同版本的签名 APK，桌面版保持不变")
     else:
-        publish(args.windows,args.android)
+        publish(args.windows or updates.ROOT/"发布包/待发布/知行工作站.exe", apk)
+
+
+if __name__=="__main__":
+    main()
 

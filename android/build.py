@@ -126,7 +126,10 @@ def main():
         import sys
         sys.path.insert(0,str(ROOT))
         from android_release import after_build
-        after_build(OUT)
+        if after_build(OUT):
+            # A production Android release may also complete a paired desktop build.
+            from windows_release import deliver
+            deliver()
 
 
 if __name__ == "__main__":

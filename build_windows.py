@@ -23,6 +23,13 @@ def main():
     options=parser.parse_args()
     if options.local_candidate and (options.for_update or options.diary_preview):
         parser.error("本地候选须单独构建。")
+    if not (options.local_candidate or options.diary_preview or options.output_dir):
+        import windows_release
+        if windows_release.installation() is not None:
+            if windows_release.deliver():
+                return
+            # Android may be built second. Never overwrite the live EXE while waiting.
+            options.for_update = True
     dest = ROOT/"发布包/待发布" if options.for_update else ROOT
     if options.diary_preview:dest=ROOT/"发布包/日报与日记验收"
     if options.local_candidate:dest=ROOT/"发布包/本地候选"

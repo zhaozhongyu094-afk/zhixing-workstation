@@ -161,6 +161,7 @@ def finish_install():
     finally:
         marker.unlink(missing_ok=True)
         stage.unlink(missing_ok=True)
-        command=[str(target)] if installed else [str(target),"--serve"]
+        background=(CACHE/("background-"+entry["sha256"])).is_file()
+        command=[str(target)] if installed and not background else [str(target),"--serve"]
         subprocess.Popen(command,cwd=install_dir,env=dict(os.environ,PYINSTALLER_RESET_ENVIRONMENT="1"),
                          creationflags=subprocess.CREATE_NO_WINDOW)
